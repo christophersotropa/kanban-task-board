@@ -1,4 +1,4 @@
-import { useDraggable } from '@dnd-kit/core'
+import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { commentCount, type Task, type TaskPriority } from '../lib/types'
 import { dueUrgency, formatDueDate } from '../lib/format'
@@ -122,24 +122,25 @@ export function TaskCard({ task, overlay = false }: TaskCardProps) {
   )
 }
 
-interface DraggableTaskCardProps {
+interface SortableTaskCardProps {
   task: Task
   onOpen: (task: Task) => void
 }
 
 /**
- * Card wired to dnd-kit; the original fades to a placeholder while dragging.
- * A plain click (no movement past the sensor threshold) opens the task.
+ * Card wired to dnd-kit's sortable list; siblings slide apart to make room and
+ * the original fades to a placeholder while dragging. A plain click (no
+ * movement past the sensor threshold) opens the task.
  */
-export function DraggableTaskCard({ task, onOpen }: DraggableTaskCardProps) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+export function SortableTaskCard({ task, onOpen }: SortableTaskCardProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
-    data: { task },
+    data: { type: 'card', task },
   })
   return (
     <div
       ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform) }}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
       {...listeners}
       {...attributes}
       onClick={() => onOpen(task)}

@@ -22,6 +22,23 @@ create table if not exists public.tasks (
 create index if not exists tasks_user_id_created_at_idx
   on public.tasks (user_id, created_at desc);
 
+-- Manual ordering within a column. Sparse floats: the app picks the midpoint
+-- between neighbours on drop, so a reorder is a single-row update.
+alter table public.tasks add column if not exists position double precision not null default 0;
+
+create index if not exists tasks_user_status_position_idx
+  on public.tasks (user_id, status, position);
+
+-- Backfill rows that predate the column (all still at the default 0).
+update public.tasks t
+set position = ranked.rn * 1000
+from (
+  select id, row_number() over (partition by user_id, status order by created_at) as rn
+  from public.tasks
+  where position = 0
+) ranked
+where t.id = ranked.id;
+
 -- ---------------------------------------------------------------------------
 -- Row Level Security: each (guest) user can only touch their own rows.
 -- ---------------------------------------------------------------------------
