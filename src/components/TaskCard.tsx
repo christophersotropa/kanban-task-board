@@ -5,28 +5,45 @@ import { dueUrgency, formatDueDate } from '../lib/format'
 import { LabelChip } from './LabelChip'
 
 const PRIORITY_STYLES: Record<TaskPriority, { label: string; className: string }> = {
-  high: { label: 'High', className: 'bg-rose-50 text-rose-700 ring-rose-200' },
-  normal: { label: 'Normal', className: 'bg-sky-50 text-sky-700 ring-sky-200' },
-  low: { label: 'Low', className: 'bg-zinc-100 text-zinc-600 ring-zinc-200' },
+  high: {
+    label: 'High',
+    className: 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-500/30',
+  },
+  normal: {
+    label: 'Normal',
+    className: 'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/30',
+  },
+  low: { label: 'Low', className: 'bg-edge/60 text-ink-500 ring-edge' },
 }
 
 const DUE_STYLES = {
-  overdue: 'bg-rose-50 text-rose-700 ring-rose-200',
-  soon: 'bg-amber-50 text-amber-700 ring-amber-200',
-  later: 'bg-zinc-100 text-zinc-600 ring-zinc-200',
+  overdue: 'bg-rose-600 text-white ring-rose-600',
+  soon: 'bg-amber-100 text-amber-800 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30',
+  later: 'bg-edge/60 text-ink-500 ring-edge',
 } as const
 
-function DueBadge({ dueDate }: { dueDate: string }) {
-  const urgency = dueUrgency(dueDate)
+const badgeClass = 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset'
+
+function DueBadge({ dueDate, done }: { dueDate: string; done: boolean }) {
+  const urgency = done ? 'later' : dueUrgency(dueDate)
+  const style = done
+    ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30'
+    : DUE_STYLES[urgency]
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset ${DUE_STYLES[urgency]}`}
+      className={`${badgeClass} ${style}`}
+      title={urgency === 'overdue' ? 'Overdue' : urgency === 'soon' ? 'Due soon' : 'Due date'}
     >
-      <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
-        <path d="M2.5 6.5h11M5.5 2v2.5M10.5 2v2.5" />
-      </svg>
-      {urgency === 'overdue' ? 'Overdue · ' : ''}
+      {done ? (
+        <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.75">
+          <path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <circle cx="8" cy="8" r="5.5" />
+          <path d="M8 5v3l2 1.5" strokeLinecap="round" />
+        </svg>
+      )}
       {formatDueDate(dueDate)}
     </span>
   )
@@ -38,14 +55,15 @@ interface TaskCardProps {
   overlay?: boolean
 }
 
-/** Pure presentational card. */
+/** Pure presentational card, Trello-style: labels, title, badge row. */
 export function TaskCard({ task, overlay = false }: TaskCardProps) {
   const priority = PRIORITY_STYLES[task.priority]
+  const done = task.status === 'done'
   return (
     <article
-      className={`rounded-lg border bg-canvas p-3 transition-shadow duration-150 ${
+      className={`group relative rounded-lg border bg-canvas px-3 py-2.5 transition-shadow duration-150 ${
         overlay
-          ? 'rotate-[1.5deg] cursor-grabbing border-brand-200 shadow-xl ring-2 ring-brand-100'
+          ? 'rotate-[2deg] cursor-grabbing border-brand-200 shadow-xl ring-2 ring-brand-100'
           : 'cursor-grab border-edge shadow-card hover:shadow-card-hover'
       }`}
     >
@@ -56,17 +74,33 @@ export function TaskCard({ task, overlay = false }: TaskCardProps) {
           ))}
         </div>
       )}
-      <h3 className="text-[13px] leading-snug font-medium text-ink-900">{task.title}</h3>
-      {task.description && (
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-500">{task.description}</p>
-      )}
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      <h3
+        className={`pr-5 text-[13px] leading-snug font-medium ${
+          done ? 'text-ink-500 line-through decoration-ink-400/60' : 'text-ink-900'
+        }`}
+      >
+        {task.title}
+      </h3>
+      {!overlay && (
         <span
-          className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset ${priority.className}`}
+          aria-hidden
+          className="absolute top-2 right-2 rounded-md p-1 text-ink-400 opacity-0 transition-opacity group-hover:opacity-100"
         >
-          {priority.label}
+          <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <path d="M11.3 2.7a1.5 1.5 0 0 1 2 2L5.5 12.5 2.5 13.5l1-3z" strokeLinejoin="round" />
+          </svg>
         </span>
-        {task.due_date && <DueBadge dueDate={task.due_date} />}
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {task.due_date && <DueBadge dueDate={task.due_date} done={done} />}
+        {task.description && (
+          <span className="inline-flex items-center text-ink-400" title="Has a description">
+            <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M3 4.5h10M3 8h10M3 11.5h6" strokeLinecap="round" />
+            </svg>
+          </span>
+        )}
+        <span className={`${badgeClass} ml-auto ${priority.className}`}>{priority.label}</span>
       </div>
     </article>
   )

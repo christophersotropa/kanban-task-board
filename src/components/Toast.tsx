@@ -24,7 +24,7 @@ export function Toast({ toast, onDismiss }: ToastProps) {
       role="alert"
       className="pointer-events-none fixed inset-x-0 bottom-5 flex justify-center px-4"
     >
-      <div className="pointer-events-auto flex max-w-md items-start gap-2.5 rounded-xl bg-ink-900 px-3.5 py-2.5 text-xs text-white shadow-xl">
+      <div className="pointer-events-auto flex max-w-md items-start gap-2.5 rounded-xl bg-zinc-900 px-3.5 py-2.5 text-xs text-white shadow-xl ring-1 ring-white/10">
         <svg viewBox="0 0 24 24" className="mt-px size-4 shrink-0 text-rose-400" fill="none" stroke="currentColor" strokeWidth="1.75">
           <path d="M12 8v5M12 16.5v.5" strokeLinecap="round" />
           <circle cx="12" cy="12" r="9" />

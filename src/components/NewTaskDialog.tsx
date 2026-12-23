@@ -60,7 +60,7 @@ export function NewTaskDialog({ open, initialStatus, onClose, onCreate }: NewTas
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose()
       }}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-edge bg-surface p-0 shadow-2xl backdrop:bg-ink-900/30 backdrop:backdrop-blur-[2px]"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-edge bg-surface p-0 shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-[2px]"
     >
       <form onSubmit={handleSubmit} className="p-5">
         <div className="mb-4 flex items-start justify-between">
@@ -72,7 +72,7 @@ export function NewTaskDialog({ open, initialStatus, onClose, onCreate }: NewTas
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-md p-1 text-ink-400 transition-colors hover:bg-zinc-200 hover:text-ink-700"
+            className="rounded-md p-1 text-ink-400 transition-colors hover:bg-edge hover:text-ink-700"
           >
             <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.5">
               <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
@@ -163,7 +163,7 @@ export function NewTaskDialog({ open, initialStatus, onClose, onCreate }: NewTas
         </div>
 
         {error && (
-          <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-inset ring-rose-200">
+          <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30">
             {error}
           </p>
         )}
@@ -172,7 +172,7 @@ export function NewTaskDialog({ open, initialStatus, onClose, onCreate }: NewTas
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-700 transition-colors hover:bg-zinc-200"
+            className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-700 transition-colors hover:bg-edge"
           >
             Cancel
           </button>

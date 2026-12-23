@@ -48,7 +48,7 @@ export function Toolbar({ filters, onChange, labels, matchCount, totalCount }: T
               onClick={() => onChange({ ...filters, priorities: toggle(filters.priorities, p.value) })}
               className={`rounded-md px-2 py-1 text-[11px] font-medium ring-1 ring-inset transition-colors ${
                 on
-                  ? 'bg-ink-900 text-white ring-ink-900'
+                  ? 'bg-ink-900 text-canvas ring-ink-900'
                   : 'bg-canvas text-ink-500 ring-edge hover:text-ink-900'
               }`}
             >

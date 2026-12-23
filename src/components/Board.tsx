@@ -19,7 +19,7 @@ import { TaskCard } from './TaskCard'
 
 interface BoardProps {
   tasks: Task[]
-  onAddTask: (status: TaskStatus) => void
+  onQuickAdd: (status: TaskStatus, title: string) => Promise<{ error: string | null }>
   onMoveTask: (taskId: string, status: TaskStatus) => void
   onOpenTask: (task: Task) => void
   filtered?: boolean
@@ -31,7 +31,7 @@ const collisionDetection: CollisionDetection = (args) => {
   return within.length > 0 ? within : rectIntersection(args)
 }
 
-export function Board({ tasks, onAddTask, onMoveTask, onOpenTask, filtered }: BoardProps) {
+export function Board({ tasks, onQuickAdd, onMoveTask, onOpenTask, filtered }: BoardProps) {
   const [activeTask, setActiveTask] = useState<Task | null>(null)
 
   const sensors = useSensors(
@@ -63,13 +63,13 @@ export function Board({ tasks, onAddTask, onMoveTask, onOpenTask, filtered }: Bo
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveTask(null)}
     >
-      <main className="flex flex-1 gap-3 overflow-x-auto p-4 sm:p-5">
+      <main className="flex min-h-0 flex-1 snap-x snap-mandatory items-start gap-3 overflow-x-auto p-4 sm:snap-none sm:p-5">
         {COLUMNS.map((column) => (
           <Column
             key={column.status}
             column={column}
             tasks={tasks.filter((t) => t.status === column.status)}
-            onAddTask={onAddTask}
+            onQuickAdd={onQuickAdd}
             onOpenTask={onOpenTask}
             filtered={filtered}
           />
