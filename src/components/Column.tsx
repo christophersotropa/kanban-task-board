@@ -1,12 +1,13 @@
-import type { ColumnDef, Task } from '../lib/types'
+import type { ColumnDef, Task, TaskStatus } from '../lib/types'
 import { TaskCard } from './TaskCard'
 
 interface ColumnProps {
   column: ColumnDef
   tasks: Task[]
+  onAddTask: (status: TaskStatus) => void
 }
 
-export function Column({ column, tasks }: ColumnProps) {
+export function Column({ column, tasks, onAddTask }: ColumnProps) {
   return (
     <section className="flex w-72 shrink-0 flex-col rounded-xl bg-zinc-100/80 ring-1 ring-black/[0.04]">
       <header className="flex items-center gap-2 px-3 pt-3 pb-2">
@@ -27,6 +28,7 @@ export function Column({ column, tasks }: ColumnProps) {
       </div>
       <button
         type="button"
+        onClick={() => onAddTask(column.status)}
         className="mx-2 mb-2 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs font-medium text-ink-500 transition-colors hover:bg-white hover:text-ink-700"
       >
         <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5">
