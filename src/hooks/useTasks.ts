@@ -14,8 +14,9 @@ export type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'priority' 
 
 type Result = { error: string | null }
 
-/** Tasks are always loaded with their labels and assignees through the join tables. */
-const TASK_SELECT = '*, labels(id, name, color), assignees:members(id, name, color)'
+/** Tasks load with labels, assignees (via join tables) and a comment count. */
+const TASK_SELECT =
+  '*, labels(id, name, color), assignees:members(id, name, color), comments(count)'
 
 /** Many-to-many relations on a task and the join table that backs each. */
 type RelationKey = 'labels' | 'assignees'
@@ -111,8 +112,9 @@ export function useTasks(userId: string | null) {
   )
 
   /**
-   * Replaces one of a task's many-to-many sets (labels or assignees) by
-   * clearing and re-inserting the join rows. Optimistic, with rollback.
+   * Replaces one of a task's many-to-many sets (labels or assignees). Only the
+   * difference is written, so the activity triggers log exactly what changed.
+   * Optimistic, with rollback.
    */
   const setRelation = useCallback(
     async <K extends RelationKey>(taskId: string, key: K, items: Task[K]): Promise<Result> => {
@@ -126,14 +128,22 @@ export function useTasks(userId: string | null) {
           return { ...t, [key]: items }
         }),
       )
-      const { error: deleteError } = await supabase.from(table).delete().eq('task_id', taskId)
+      const before = new Set((previous ?? []).map((i) => i.id))
+      const after = new Set(items.map((i) => i.id))
+      const removed = [...before].filter((id) => !after.has(id))
+      const added = [...after].filter((id) => !before.has(id))
+
+      const deleteError =
+        removed.length === 0
+          ? null
+          : (await supabase.from(table).delete().eq('task_id', taskId).in(fk, removed)).error
       const insertError =
-        deleteError || items.length === 0
+        deleteError || added.length === 0
           ? null
           : (
               await supabase
                 .from(table)
-                .insert(items.map((i) => ({ task_id: taskId, [fk]: i.id, user_id: userId })))
+                .insert(added.map((id) => ({ task_id: taskId, [fk]: id, user_id: userId })))
             ).error
       const failure = deleteError ?? insertError
       if (failure) {
@@ -161,6 +171,17 @@ export function useTasks(userId: string | null) {
     setTasks((prev) =>
       prev.map((t) =>
         t[key].some((i) => i.id === id) ? { ...t, [key]: t[key].filter((i) => i.id !== id) } : t,
+      ),
+    )
+  }, [])
+
+  /** Local-only: keep the card's comment badge in step with the timeline. */
+  const adjustCommentCount = useCallback((taskId: string, delta: number) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? { ...t, comments: [{ count: Math.max(0, (t.comments?.[0]?.count ?? 0) + delta) }] }
+          : t,
       ),
     )
   }, [])
@@ -198,6 +219,7 @@ export function useTasks(userId: string | null) {
     setTaskLabels,
     setTaskAssignees,
     stripRelated,
+    adjustCommentCount,
     deleteTask,
   }
 }

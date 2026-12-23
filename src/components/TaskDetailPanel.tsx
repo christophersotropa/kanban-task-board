@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { TaskPatch } from '../hooks/useTasks'
+import { useTaskTimeline } from '../hooks/useTaskTimeline'
 import {
   COLUMNS,
   type Label,
@@ -8,6 +9,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '../lib/types'
+import { ActivityTimeline } from './ActivityTimeline'
 import { PRIORITIES, fieldClass, labelClass } from './fields'
 import { LabelPicker } from './LabelPicker'
 import { MemberPicker } from './MemberPicker'
@@ -19,6 +21,7 @@ type Created<T> = { data: T | null; error: string | null }
 interface TaskDetailPanelProps {
   /** Render with `key={task.id}` so the draft resets when another task opens. */
   task: Task
+  userId: string | null
   allLabels: Label[]
   allMembers: Member[]
   onClose: () => void
@@ -31,6 +34,8 @@ interface TaskDetailPanelProps {
   onSetAssignees: (taskId: string, members: Member[]) => Promise<Result>
   onCreateMember: (name: string, color: string) => Promise<Created<Member>>
   onDeleteMember: (member: Member) => void
+  /** Keeps the card's comment badge in sync (+1 / -1). */
+  onCommentCountChange: (taskId: string, delta: number) => void
 }
 
 interface Draft {
@@ -64,9 +69,12 @@ function diff(task: Task, draft: Draft): TaskPatch {
   return patch
 }
 
+const FORM_ID = 'task-detail-form'
+
 /** Slide-over panel for viewing, editing and deleting a single task. */
 export function TaskDetailPanel({
   task,
+  userId,
   allLabels,
   allMembers,
   onClose,
@@ -78,12 +86,14 @@ export function TaskDetailPanel({
   onSetAssignees,
   onCreateMember,
   onDeleteMember,
+  onCommentCountChange,
 }: TaskDetailPanelProps) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(task))
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const timeline = useTaskTimeline(task.id, userId)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -109,7 +119,11 @@ export function TaskDetailPanel({
     setError(null)
     const result = await onSave(task.id, patch)
     setSaving(false)
-    if (result.error) setError(result.error)
+    if (result.error) {
+      setError(result.error)
+      return
+    }
+    void timeline.refresh()
   }
 
   async function handleDelete() {
@@ -134,6 +148,7 @@ export function TaskDetailPanel({
     const next = has ? task.labels.filter((l) => l.id !== label.id) : [...task.labels, label]
     const result = await onSetLabels(task.id, next)
     if (result.error) setError(result.error)
+    else void timeline.refresh()
   }
 
   async function toggleMember(member: Member) {
@@ -141,6 +156,19 @@ export function TaskDetailPanel({
     const next = has ? task.assignees.filter((m) => m.id !== member.id) : [...task.assignees, member]
     const result = await onSetAssignees(task.id, next)
     if (result.error) setError(result.error)
+    else void timeline.refresh()
+  }
+
+  async function addComment(body: string) {
+    const result = await timeline.addComment(body)
+    if (!result.error) onCommentCountChange(task.id, 1)
+    return result
+  }
+
+  async function deleteComment(commentId: string) {
+    const result = await timeline.deleteComment(commentId)
+    if (!result.error) onCommentCountChange(task.id, -1)
+    return result
   }
 
   const created = new Date(task.created_at).toLocaleString(undefined, {
@@ -181,8 +209,8 @@ export function TaskDetailPanel({
           </button>
         </header>
 
-        <form onSubmit={handleSave} className="flex flex-1 flex-col overflow-y-auto">
-          <div className="flex-1 space-y-4 p-5">
+        <div className="scrollbar-thin flex-1 overflow-y-auto">
+          <form id={FORM_ID} onSubmit={handleSave} className="space-y-4 p-5">
             <div>
               <label htmlFor="detail-title" className={labelClass}>
                 Title
@@ -204,7 +232,7 @@ export function TaskDetailPanel({
                 id="detail-description"
                 value={draft.description}
                 onChange={(e) => set('description', e.target.value)}
-                rows={5}
+                rows={4}
                 placeholder="Add context, links, or acceptance criteria…"
                 className={`${fieldClass} resize-none`}
               />
@@ -303,44 +331,53 @@ export function TaskDetailPanel({
                 {error}
               </p>
             )}
-          </div>
+          </form>
 
-          <footer className="flex items-center gap-2 border-t border-edge bg-canvas px-5 py-3">
-            <button
-              type="button"
-              onClick={handleDelete}
-              onBlur={() => setConfirmDelete(false)}
-              disabled={deleting}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 ${
-                confirmDelete
-                  ? 'bg-rose-600 text-white hover:bg-rose-700'
-                  : 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10'
-              }`}
-            >
-              {deleting && <Spinner />}
-              {confirmDelete ? 'Confirm delete' : 'Delete'}
-            </button>
-            <div className="ml-auto flex gap-2">
-              {dirty && (
-                <button
-                  type="button"
-                  onClick={() => setDraft(toDraft(task))}
-                  className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-700 transition-colors hover:bg-edge"
-                >
-                  Discard
-                </button>
-              )}
+          <ActivityTimeline
+            items={timeline.items}
+            loading={timeline.loading}
+            error={timeline.error}
+            onAddComment={addComment}
+            onDeleteComment={deleteComment}
+          />
+        </div>
+
+        <footer className="flex items-center gap-2 border-t border-edge bg-canvas px-5 py-3">
+          <button
+            type="button"
+            onClick={handleDelete}
+            onBlur={() => setConfirmDelete(false)}
+            disabled={deleting}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 ${
+              confirmDelete
+                ? 'bg-rose-600 text-white hover:bg-rose-700'
+                : 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10'
+            }`}
+          >
+            {deleting && <Spinner />}
+            {confirmDelete ? 'Confirm delete' : 'Delete'}
+          </button>
+          <div className="ml-auto flex gap-2">
+            {dirty && (
               <button
-                type="submit"
-                disabled={!dirty || saving}
-                className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:opacity-50"
+                type="button"
+                onClick={() => setDraft(toDraft(task))}
+                className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-700 transition-colors hover:bg-edge"
               >
-                {saving && <Spinner />}
-                {saving ? 'Saving…' : 'Save changes'}
+                Discard
               </button>
-            </div>
-          </footer>
-        </form>
+            )}
+            <button
+              type="submit"
+              form={FORM_ID}
+              disabled={!dirty || saving}
+              className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:opacity-50"
+            >
+              {saving && <Spinner />}
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
+        </footer>
       </aside>
     </>
   )

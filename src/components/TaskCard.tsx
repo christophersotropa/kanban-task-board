@@ -1,6 +1,6 @@
 import { useDraggable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
-import type { Task, TaskPriority } from '../lib/types'
+import { commentCount, type Task, type TaskPriority } from '../lib/types'
 import { dueUrgency, formatDueDate } from '../lib/format'
 import { AvatarStack } from './Avatar'
 import { LabelChip } from './LabelChip'
@@ -60,6 +60,7 @@ interface TaskCardProps {
 export function TaskCard({ task, overlay = false }: TaskCardProps) {
   const priority = PRIORITY_STYLES[task.priority]
   const done = task.status === 'done'
+  const comments = commentCount(task)
   return (
     <article
       className={`group relative rounded-lg border bg-canvas px-3 py-2.5 transition-shadow duration-150 ${
@@ -99,6 +100,17 @@ export function TaskCard({ task, overlay = false }: TaskCardProps) {
             <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5">
               <path d="M3 4.5h10M3 8h10M3 11.5h6" strokeLinecap="round" />
             </svg>
+          </span>
+        )}
+        {comments > 0 && (
+          <span
+            className="inline-flex items-center gap-0.5 text-[11px] text-ink-400"
+            title={`${comments} comment${comments === 1 ? '' : 's'}`}
+          >
+            <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M2.5 4.5A1.5 1.5 0 0 1 4 3h8a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 12 11H7l-3 2.5V11h0A1.5 1.5 0 0 1 2.5 9.5z" strokeLinejoin="round" />
+            </svg>
+            {comments}
           </span>
         )}
         <span className={`${badgeClass} ${priority.className}`}>{priority.label}</span>
