@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Board } from './components/Board'
 import { BoardSkeleton, ErrorState, SetupState } from './components/BoardStates'
 import { Header } from './components/Header'
 import { NewTaskDialog } from './components/NewTaskDialog'
+import { Toast, type ToastMessage } from './components/Toast'
 import { useGuestSession } from './hooks/useGuestSession'
 import { useTasks } from './hooks/useTasks'
 import { isSupabaseConfigured } from './lib/supabase'
@@ -22,14 +23,23 @@ export default function App() {
 
 function ConnectedApp() {
   const session = useGuestSession()
-  const { tasks, loading, error, reload, createTask } = useTasks(session.userId)
+  const { tasks, loading, error, reload, createTask, moveTask } = useTasks(session.userId)
   const [dialog, setDialog] = useState<{ open: boolean; status: TaskStatus }>({
     open: false,
     status: 'todo',
   })
+  const [toast, setToast] = useState<ToastMessage | null>(null)
 
   const openDialog = (status: TaskStatus = 'todo') => setDialog({ open: true, status })
   const closeDialog = () => setDialog((d) => ({ ...d, open: false }))
+  const dismissToast = useCallback(() => setToast(null), [])
+
+  async function handleMoveTask(taskId: string, status: TaskStatus) {
+    const result = await moveTask(taskId, status)
+    if (result.error) {
+      setToast({ id: Date.now(), text: `Couldn't move the task — ${result.error}` })
+    }
+  }
 
   const ready = session.status === 'ready' && !loading && !error
   const doneTasks = tasks.filter((t) => t.status === 'done').length
@@ -58,7 +68,7 @@ function ConnectedApp() {
           retrying={loading}
         />
       ) : (
-        <Board tasks={tasks} onAddTask={openDialog} />
+        <Board tasks={tasks} onAddTask={openDialog} onMoveTask={handleMoveTask} />
       )}
 
       <NewTaskDialog
@@ -67,6 +77,7 @@ function ConnectedApp() {
         onClose={closeDialog}
         onCreate={createTask}
       />
+      <Toast toast={toast} onDismiss={dismissToast} />
     </div>
   )
 }

@@ -57,5 +57,31 @@ export function useTasks(userId: string | null) {
     [userId],
   )
 
-  return { tasks, loading, error, reload: load, createTask }
+  /**
+   * Moves a task to another column. The UI updates immediately; if Supabase
+   * rejects the change the previous status is restored and the error returned.
+   */
+  const moveTask = useCallback(
+    async (taskId: string, status: TaskStatus): Promise<{ error: string | null }> => {
+      let previous: TaskStatus | undefined
+      setTasks((prev) =>
+        prev.map((t) => {
+          if (t.id !== taskId) return t
+          previous = t.status
+          return { ...t, status }
+        }),
+      )
+      const { error } = await supabase.from('tasks').update({ status }).eq('id', taskId)
+      if (error) {
+        setTasks((prev) =>
+          prev.map((t) => (t.id === taskId && previous ? { ...t, status: previous } : t)),
+        )
+        return { error: error.message }
+      }
+      return { error: null }
+    },
+    [],
+  )
+
+  return { tasks, loading, error, reload: load, createTask, moveTask }
 }
