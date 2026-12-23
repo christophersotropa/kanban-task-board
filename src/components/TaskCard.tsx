@@ -1,3 +1,5 @@
+import { useDraggable } from '@dnd-kit/core'
+import { CSS } from '@dnd-kit/utilities'
 import type { Task, TaskPriority } from '../lib/types'
 import { dueUrgency, formatDueDate } from '../lib/format'
 
@@ -29,11 +31,22 @@ function DueBadge({ dueDate }: { dueDate: string }) {
   )
 }
 
-export function TaskCard({ task }: { task: Task }) {
+interface TaskCardProps {
+  task: Task
+  /** Visual variant: the floating copy rendered in the DragOverlay. */
+  overlay?: boolean
+}
+
+/** Pure presentational card. */
+export function TaskCard({ task, overlay = false }: TaskCardProps) {
   const priority = PRIORITY_STYLES[task.priority]
   return (
     <article
-      className="group cursor-grab rounded-lg border border-edge bg-canvas p-3 shadow-card transition-shadow duration-150 hover:shadow-card-hover"
+      className={`rounded-lg border bg-canvas p-3 transition-shadow duration-150 ${
+        overlay
+          ? 'rotate-[1.5deg] cursor-grabbing border-brand-200 shadow-xl ring-2 ring-brand-100'
+          : 'cursor-grab border-edge shadow-card hover:shadow-card-hover'
+      }`}
     >
       <h3 className="text-[13px] leading-snug font-medium text-ink-900">{task.title}</h3>
       {task.description && (
@@ -48,5 +61,26 @@ export function TaskCard({ task }: { task: Task }) {
         {task.due_date && <DueBadge dueDate={task.due_date} />}
       </div>
     </article>
+  )
+}
+
+/** Card wired to dnd-kit; the original fades to a placeholder while dragging. */
+export function DraggableTaskCard({ task }: { task: Task }) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: task.id,
+    data: { task },
+  })
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform) }}
+      {...listeners}
+      {...attributes}
+      className={`touch-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+        isDragging ? 'opacity-30' : ''
+      }`}
+    >
+      <TaskCard task={task} />
+    </div>
   )
 }

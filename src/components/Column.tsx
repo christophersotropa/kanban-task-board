@@ -1,5 +1,6 @@
+import { useDroppable } from '@dnd-kit/core'
 import type { ColumnDef, Task, TaskStatus } from '../lib/types'
-import { TaskCard } from './TaskCard'
+import { DraggableTaskCard } from './TaskCard'
 
 interface ColumnProps {
   column: ColumnDef
@@ -8,8 +9,18 @@ interface ColumnProps {
 }
 
 export function Column({ column, tasks, onAddTask }: ColumnProps) {
+  const { setNodeRef, isOver, active } = useDroppable({ id: column.status })
+  const activeTask = active?.data.current?.task as Task | undefined
+  const isValidTarget = Boolean(activeTask && activeTask.status !== column.status)
+  const highlighted = isOver && isValidTarget
+
   return (
-    <section className="flex w-72 shrink-0 flex-col rounded-xl bg-zinc-100/80 ring-1 ring-black/[0.04]">
+    <section
+      ref={setNodeRef}
+      className={`flex w-72 shrink-0 flex-col rounded-xl ring-1 transition-colors duration-150 ${
+        highlighted ? 'bg-brand-50 ring-brand-200' : 'bg-zinc-100/80 ring-black/[0.04]'
+      }`}
+    >
       <header className="flex items-center gap-2 px-3 pt-3 pb-2">
         <span className="size-2 rounded-full" style={{ backgroundColor: column.accent }} />
         <h2 className="text-[13px] font-semibold text-ink-700">{column.title}</h2>
@@ -19,11 +30,17 @@ export function Column({ column, tasks, onAddTask }: ColumnProps) {
       </header>
       <div className="flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
         {tasks.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-zinc-300 py-6">
-            <p className="text-xs text-ink-400">No tasks yet</p>
+          <div
+            className={`flex flex-1 items-center justify-center rounded-lg border border-dashed py-6 transition-colors ${
+              highlighted ? 'border-brand-300' : 'border-zinc-300'
+            }`}
+          >
+            <p className={`text-xs ${highlighted ? 'text-brand-600' : 'text-ink-400'}`}>
+              {highlighted ? 'Drop here' : 'No tasks yet'}
+            </p>
           </div>
         ) : (
-          tasks.map((task) => <TaskCard key={task.id} task={task} />)
+          tasks.map((task) => <DraggableTaskCard key={task.id} task={task} />)
         )}
       </div>
       <button
