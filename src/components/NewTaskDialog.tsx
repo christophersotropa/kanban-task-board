@@ -78,11 +78,8 @@ export function NewTaskDialog({
       className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-edge bg-surface p-0 shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-[2px]"
     >
       <form onSubmit={handleSubmit} className="p-5">
-        <div className="mb-4 flex items-start justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-ink-900">New task</h2>
-            <p className="text-xs text-ink-500">Only a title is required.</p>
-          </div>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-base font-semibold text-ink-900">New task</h2>
           <button
             type="button"
             onClick={onClose}

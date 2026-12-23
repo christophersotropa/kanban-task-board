@@ -27,3 +27,6 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Assessment write-up drafts (the submission document is shared privately)
+submission/
