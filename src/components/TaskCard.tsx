@@ -2,6 +2,7 @@ import { useDraggable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import type { Task, TaskPriority } from '../lib/types'
 import { dueUrgency, formatDueDate } from '../lib/format'
+import { AvatarStack } from './Avatar'
 import { LabelChip } from './LabelChip'
 
 const PRIORITY_STYLES: Record<TaskPriority, { label: string; className: string }> = {
@@ -100,7 +101,10 @@ export function TaskCard({ task, overlay = false }: TaskCardProps) {
             </svg>
           </span>
         )}
-        <span className={`${badgeClass} ml-auto ${priority.className}`}>{priority.label}</span>
+        <span className={`${badgeClass} ${priority.className}`}>{priority.label}</span>
+        <span className="ml-auto">
+          <AvatarStack members={task.assignees} />
+        </span>
       </div>
     </article>
   )

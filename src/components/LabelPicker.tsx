@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { LABEL_COLORS, type Label } from '../lib/types'
+import { SWATCH_COLORS, type Label } from '../lib/types'
+import { ColorSwatches } from './ColorSwatches'
 import { LabelChip } from './LabelChip'
 import { Spinner } from './NewTaskDialog'
 
@@ -15,7 +16,7 @@ interface LabelPickerProps {
 export function LabelPicker({ allLabels, selected, onToggle, onCreate, onDelete }: LabelPickerProps) {
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
-  const [color, setColor] = useState<string>(LABEL_COLORS[5])
+  const [color, setColor] = useState<string>(SWATCH_COLORS[5])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -97,21 +98,8 @@ export function LabelPicker({ allLabels, selected, onToggle, onCreate, onDelete 
               Cancel
             </button>
           </div>
-          <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="Label color">
-            {LABEL_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={color === c}
-                aria-label={c}
-                onClick={() => setColor(c)}
-                style={{ backgroundColor: c }}
-                className={`size-5 rounded-full transition-transform ${
-                  color === c ? 'scale-110 ring-2 ring-ink-900/70 ring-offset-1' : 'hover:scale-110'
-                }`}
-              />
-            ))}
+          <div className="mt-2">
+            <ColorSwatches value={color} onChange={setColor} label="Label color" />
           </div>
           {error && <p className="mt-2 text-[11px] text-rose-600 dark:text-rose-400">{error}</p>}
         </form>

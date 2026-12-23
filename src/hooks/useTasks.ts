@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import type { Label, Task, TaskPriority, TaskStatus } from '../lib/types'
+import type { Task, TaskPriority, TaskStatus } from '../lib/types'
 
 export interface NewTaskInput {
   title: string
@@ -14,8 +14,15 @@ export type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'priority' 
 
 type Result = { error: string | null }
 
-/** Tasks are always loaded with their labels through the task_labels join. */
-const TASK_SELECT = '*, labels(id, name, color)'
+/** Tasks are always loaded with their labels and assignees through the join tables. */
+const TASK_SELECT = '*, labels(id, name, color), assignees:members(id, name, color)'
+
+/** Many-to-many relations on a task and the join table that backs each. */
+type RelationKey = 'labels' | 'assignees'
+const RELATIONS: Record<RelationKey, { table: string; fk: string }> = {
+  labels: { table: 'task_labels', fk: 'label_id' },
+  assignees: { table: 'task_assignees', fk: 'member_id' },
+}
 
 export function useTasks(userId: string | null) {
   const [tasks, setTasks] = useState<Task[]>([])
@@ -103,29 +110,36 @@ export function useTasks(userId: string | null) {
     [updateTask],
   )
 
-  /** Replaces a task's label set. Optimistic, with rollback on failure. */
-  const setTaskLabels = useCallback(
-    async (taskId: string, labels: Label[]): Promise<Result> => {
+  /**
+   * Replaces one of a task's many-to-many sets (labels or assignees) by
+   * clearing and re-inserting the join rows. Optimistic, with rollback.
+   */
+  const setRelation = useCallback(
+    async <K extends RelationKey>(taskId: string, key: K, items: Task[K]): Promise<Result> => {
       if (!userId) return { error: 'No session yet.' }
-      let previous: Label[] = []
+      const { table, fk } = RELATIONS[key]
+      let previous: Task[K] | undefined
       setTasks((prev) =>
         prev.map((t) => {
           if (t.id !== taskId) return t
-          previous = t.labels
-          return { ...t, labels }
+          previous = t[key]
+          return { ...t, [key]: items }
         }),
       )
-      const { error: deleteError } = await supabase.from('task_labels').delete().eq('task_id', taskId)
-      const { error: insertError } = deleteError
-        ? { error: deleteError }
-        : labels.length === 0
-          ? { error: null }
-          : await supabase
-              .from('task_labels')
-              .insert(labels.map((l) => ({ task_id: taskId, label_id: l.id, user_id: userId })))
+      const { error: deleteError } = await supabase.from(table).delete().eq('task_id', taskId)
+      const insertError =
+        deleteError || items.length === 0
+          ? null
+          : (
+              await supabase
+                .from(table)
+                .insert(items.map((i) => ({ task_id: taskId, [fk]: i.id, user_id: userId })))
+            ).error
       const failure = deleteError ?? insertError
       if (failure) {
-        setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, labels: previous } : t)))
+        setTasks((prev) =>
+          prev.map((t) => (t.id === taskId && previous ? { ...t, [key]: previous } : t)),
+        )
         return { error: failure.message }
       }
       return { error: null }
@@ -133,13 +147,20 @@ export function useTasks(userId: string | null) {
     [userId],
   )
 
-  /** Local-only: drop a deleted label from every task (the DB cascades). */
-  const stripLabel = useCallback((labelId: string) => {
+  const setTaskLabels = useCallback(
+    (taskId: string, labels: Task['labels']) => setRelation(taskId, 'labels', labels),
+    [setRelation],
+  )
+  const setTaskAssignees = useCallback(
+    (taskId: string, assignees: Task['assignees']) => setRelation(taskId, 'assignees', assignees),
+    [setRelation],
+  )
+
+  /** Local-only: drop a deleted label/member from every task (the DB cascades). */
+  const stripRelated = useCallback((key: RelationKey, id: string) => {
     setTasks((prev) =>
       prev.map((t) =>
-        t.labels.some((l) => l.id === labelId)
-          ? { ...t, labels: t.labels.filter((l) => l.id !== labelId) }
-          : t,
+        t[key].some((i) => i.id === id) ? { ...t, [key]: t[key].filter((i) => i.id !== id) } : t,
       ),
     )
   }, [])
@@ -175,7 +196,8 @@ export function useTasks(userId: string | null) {
     updateTask,
     moveTask,
     setTaskLabels,
-    stripLabel,
+    setTaskAssignees,
+    stripRelated,
     deleteTask,
   }
 }

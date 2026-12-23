@@ -118,3 +118,70 @@ drop policy if exists "task_labels: delete own" on public.task_labels;
 create policy "task_labels: delete own"
   on public.task_labels for delete to authenticated
   using (user_id = auth.uid());
+
+-- ---------------------------------------------------------------------------
+-- members: the user's small "team" (name + avatar color). Not auth users —
+-- just people the guest wants to assign work to.
+-- ---------------------------------------------------------------------------
+create table if not exists public.members (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null check (char_length(trim(name)) between 1 and 60),
+  color       text not null check (color ~ '^#[0-9a-fA-F]{6}$'),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  created_at  timestamptz not null default now()
+);
+
+alter table public.members enable row level security;
+
+drop policy if exists "members: select own" on public.members;
+create policy "members: select own"
+  on public.members for select to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists "members: insert own" on public.members;
+create policy "members: insert own"
+  on public.members for insert to authenticated
+  with check (user_id = auth.uid());
+
+drop policy if exists "members: update own" on public.members;
+create policy "members: update own"
+  on public.members for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "members: delete own" on public.members;
+create policy "members: delete own"
+  on public.members for delete to authenticated
+  using (user_id = auth.uid());
+
+-- ---------------------------------------------------------------------------
+-- task_assignees: many-to-many between tasks and members.
+-- ---------------------------------------------------------------------------
+create table if not exists public.task_assignees (
+  task_id    uuid not null references public.tasks (id) on delete cascade,
+  member_id  uuid not null references public.members (id) on delete cascade,
+  user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  primary key (task_id, member_id)
+);
+
+create index if not exists task_assignees_member_id_idx on public.task_assignees (member_id);
+
+alter table public.task_assignees enable row level security;
+
+drop policy if exists "task_assignees: select own" on public.task_assignees;
+create policy "task_assignees: select own"
+  on public.task_assignees for select to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists "task_assignees: insert own" on public.task_assignees;
+create policy "task_assignees: insert own"
+  on public.task_assignees for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.tasks   t where t.id = task_id   and t.user_id = auth.uid())
+    and exists (select 1 from public.members m where m.id = member_id and m.user_id = auth.uid())
+  );
+
+drop policy if exists "task_assignees: delete own" on public.task_assignees;
+create policy "task_assignees: delete own"
+  on public.task_assignees for delete to authenticated
+  using (user_id = auth.uid());

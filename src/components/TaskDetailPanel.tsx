@@ -1,21 +1,36 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { TaskPatch } from '../hooks/useTasks'
-import { COLUMNS, type Label, type Task, type TaskPriority, type TaskStatus } from '../lib/types'
+import {
+  COLUMNS,
+  type Label,
+  type Member,
+  type Task,
+  type TaskPriority,
+  type TaskStatus,
+} from '../lib/types'
 import { PRIORITIES, fieldClass, labelClass } from './fields'
 import { LabelPicker } from './LabelPicker'
+import { MemberPicker } from './MemberPicker'
 import { Spinner } from './NewTaskDialog'
+
+type Result = { error: string | null }
+type Created<T> = { data: T | null; error: string | null }
 
 interface TaskDetailPanelProps {
   /** Render with `key={task.id}` so the draft resets when another task opens. */
   task: Task
   allLabels: Label[]
+  allMembers: Member[]
   onClose: () => void
-  onSave: (taskId: string, patch: TaskPatch) => Promise<{ error: string | null }>
-  onDelete: (taskId: string) => Promise<{ error: string | null }>
-  /** Label changes save immediately (not part of the Save button). */
-  onSetLabels: (taskId: string, labels: Label[]) => Promise<{ error: string | null }>
-  onCreateLabel: (name: string, color: string) => Promise<{ data: Label | null; error: string | null }>
+  onSave: (taskId: string, patch: TaskPatch) => Promise<Result>
+  onDelete: (taskId: string) => Promise<Result>
+  /** Label and assignee changes save immediately (not part of the Save button). */
+  onSetLabels: (taskId: string, labels: Label[]) => Promise<Result>
+  onCreateLabel: (name: string, color: string) => Promise<Created<Label>>
   onDeleteLabel: (label: Label) => void
+  onSetAssignees: (taskId: string, members: Member[]) => Promise<Result>
+  onCreateMember: (name: string, color: string) => Promise<Created<Member>>
+  onDeleteMember: (member: Member) => void
 }
 
 interface Draft {
@@ -53,12 +68,16 @@ function diff(task: Task, draft: Draft): TaskPatch {
 export function TaskDetailPanel({
   task,
   allLabels,
+  allMembers,
   onClose,
   onSave,
   onDelete,
   onSetLabels,
   onCreateLabel,
   onDeleteLabel,
+  onSetAssignees,
+  onCreateMember,
+  onDeleteMember,
 }: TaskDetailPanelProps) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(task))
   const [saving, setSaving] = useState(false)
@@ -114,6 +133,13 @@ export function TaskDetailPanel({
     const has = task.labels.some((l) => l.id === label.id)
     const next = has ? task.labels.filter((l) => l.id !== label.id) : [...task.labels, label]
     const result = await onSetLabels(task.id, next)
+    if (result.error) setError(result.error)
+  }
+
+  async function toggleMember(member: Member) {
+    const has = task.assignees.some((m) => m.id === member.id)
+    const next = has ? task.assignees.filter((m) => m.id !== member.id) : [...task.assignees, member]
+    const result = await onSetAssignees(task.id, next)
     if (result.error) setError(result.error)
   }
 
@@ -181,6 +207,17 @@ export function TaskDetailPanel({
                 rows={5}
                 placeholder="Add context, links, or acceptance criteria…"
                 className={`${fieldClass} resize-none`}
+              />
+            </div>
+
+            <div>
+              <span className={labelClass}>Assignees</span>
+              <MemberPicker
+                allMembers={allMembers}
+                selected={task.assignees}
+                onToggle={toggleMember}
+                onCreate={onCreateMember}
+                onDelete={onDeleteMember}
               />
             </div>
 
