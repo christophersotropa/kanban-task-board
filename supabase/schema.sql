@@ -6,6 +6,7 @@ create extension if not exists "pgcrypto";
 -- ---------------------------------------------------------------------------
 -- columns: the user's board columns (add, rename, reorder, delete).
 -- `is_done` marks a column whose tasks count as completed.
+-- `status_key` is the machine name copied into tasks.status (see below).
 -- ---------------------------------------------------------------------------
 create table if not exists public.columns (
   id          uuid primary key default gen_random_uuid(),
@@ -13,11 +14,46 @@ create table if not exists public.columns (
   color       text not null default '#94a3b8' check (color ~ '^#[0-9a-fA-F]{6}$'),
   position    double precision not null default 0,
   is_done     boolean not null default false,
+  status_key  text not null,
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
   created_at  timestamptz not null default now()
 );
 
 create index if not exists columns_user_position_idx on public.columns (user_id, position);
+
+-- A column's status key is a slug of the title it was created with:
+-- "To Do" -> todo, "In Progress" -> in_progress, "QA Sign-off" -> qa_sign_off.
+-- It is fixed at creation, so renaming a column doesn't rewrite task statuses.
+create or replace function public.column_status_key(title text)
+returns text
+language sql
+immutable
+as $$
+  select case slug when '' then 'column' when 'to_do' then 'todo' else slug end
+  from (
+    select trim(both '_' from regexp_replace(lower(title), '[^a-z0-9]+', '_', 'g')) as slug
+  ) s;
+$$;
+
+create or replace function public.set_column_status_key()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.status_key := public.column_status_key(new.title);
+  return new;
+end;
+$$;
+
+-- Upgrade path: columns created before status_key existed.
+alter table public.columns add column if not exists status_key text;
+update public.columns set status_key = public.column_status_key(title) where status_key is null;
+alter table public.columns alter column status_key set not null;
+
+drop trigger if exists columns_set_status_key on public.columns;
+create trigger columns_set_status_key
+  before insert on public.columns
+  for each row execute function public.set_column_status_key();
 
 alter table public.columns enable row level security;
 
@@ -48,6 +84,10 @@ create table if not exists public.tasks (
   id          uuid primary key default gen_random_uuid(),
   title       text not null check (char_length(trim(title)) between 1 and 200),
   description text,
+  -- todo | in_progress | in_review | done for the default columns, or the key
+  -- of a custom column. Always derived from column_id by a trigger; the app
+  -- never writes it.
+  status      text not null default 'todo',
   column_id   uuid not null references public.columns (id) on delete cascade,
   -- Manual ordering within a column. Sparse floats: the app picks the midpoint
   -- between neighbours on drop, so a reorder is a single-row update.
@@ -63,16 +103,22 @@ create index if not exists tasks_user_id_created_at_idx
   on public.tasks (user_id, created_at desc);
 
 -- Upgrade path for databases created before custom columns existed, where
--- tasks had a fixed `status` text column instead of `column_id`.
+-- tasks had a fixed, hand-written `status` and no `column_id`.
 alter table public.tasks add column if not exists position double precision not null default 0;
 alter table public.tasks
   add column if not exists column_id uuid references public.columns (id) on delete cascade;
 
 do $$
 begin
+  -- Only the original layout has `status` alongside a column_id that is still
+  -- nullable (it was added just above); migrated databases have it NOT NULL.
   if exists (
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'tasks' and column_name = 'status'
+  ) and exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'tasks' and column_name = 'column_id'
+      and is_nullable = 'YES'
   ) then
     -- Give every existing user the four original columns...
     insert into public.columns (user_id, title, color, position, is_done)
@@ -99,11 +145,40 @@ begin
         else 'To Do'
       end;
 
+    -- The old column carried a fixed-value check; it is re-created below.
     alter table public.tasks drop column status;
   end if;
 end $$;
 
 alter table public.tasks alter column column_id set not null;
+
+-- status mirrors the task's column so the board can have custom columns while
+-- every task still carries a plain-text status.
+alter table public.tasks add column if not exists status text;
+
+update public.tasks t
+set status = c.status_key
+from public.columns c
+where c.id = t.column_id and t.status is distinct from c.status_key;
+
+alter table public.tasks alter column status set default 'todo';
+alter table public.tasks alter column status set not null;
+
+create or replace function public.set_task_status()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  select status_key into new.status from columns where id = new.column_id;
+  return new;
+end;
+$$;
+
+drop trigger if exists tasks_set_status on public.tasks;
+create trigger tasks_set_status
+  before insert or update on public.tasks
+  for each row execute function public.set_task_status();
 
 create index if not exists tasks_column_position_idx
   on public.tasks (column_id, position);
