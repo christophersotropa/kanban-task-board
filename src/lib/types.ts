@@ -26,6 +26,39 @@ export interface Task {
   created_at: string
   labels: Label[]
   assignees: Member[]
+  /** PostgREST aggregate: `comments(count)` comes back as a one-element array. */
+  comments: { count: number }[]
+}
+
+export interface Comment {
+  id: string
+  task_id: string
+  body: string
+  created_at: string
+}
+
+export type ActivityKind =
+  | 'created'
+  | 'status_changed'
+  | 'title_changed'
+  | 'priority_changed'
+  | 'due_date_changed'
+  | 'description_changed'
+  | 'label_added'
+  | 'label_removed'
+  | 'assignee_added'
+  | 'assignee_removed'
+
+export interface ActivityEvent {
+  id: string
+  task_id: string
+  kind: ActivityKind
+  data: { from?: string | null; to?: string | null; name?: string; color?: string | null }
+  created_at: string
+}
+
+export function commentCount(task: Task): number {
+  return task.comments?.[0]?.count ?? 0
 }
 
 export interface ColumnDef {

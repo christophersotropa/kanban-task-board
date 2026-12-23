@@ -49,6 +49,7 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
     setTaskLabels,
     setTaskAssignees,
     stripRelated,
+    adjustCommentCount,
     deleteTask,
   } = useTasks(session.userId)
   const { labels, createLabel, deleteLabel } = useLabels(session.userId)
@@ -175,6 +176,7 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
         <TaskDetailPanel
           key={selectedTask.id}
           task={selectedTask}
+          userId={session.userId}
           allLabels={labels}
           allMembers={members}
           onClose={closeTask}
@@ -186,6 +188,7 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
           onSetAssignees={setTaskAssignees}
           onCreateMember={createMember}
           onDeleteMember={handleDeleteMember}
+          onCommentCountChange={adjustCommentCount}
         />
       )}
       <Toast toast={toast} onDismiss={dismissToast} />

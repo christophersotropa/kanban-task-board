@@ -185,3 +185,166 @@ drop policy if exists "task_assignees: delete own" on public.task_assignees;
 create policy "task_assignees: delete own"
   on public.task_assignees for delete to authenticated
   using (user_id = auth.uid());
+
+-- ---------------------------------------------------------------------------
+-- comments: free-text notes on a task, shown chronologically.
+-- ---------------------------------------------------------------------------
+create table if not exists public.comments (
+  id          uuid primary key default gen_random_uuid(),
+  task_id     uuid not null references public.tasks (id) on delete cascade,
+  body        text not null check (char_length(trim(body)) between 1 and 2000),
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists comments_task_id_created_at_idx on public.comments (task_id, created_at);
+
+alter table public.comments enable row level security;
+
+drop policy if exists "comments: select own" on public.comments;
+create policy "comments: select own"
+  on public.comments for select to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists "comments: insert own" on public.comments;
+create policy "comments: insert own"
+  on public.comments for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.tasks t where t.id = task_id and t.user_id = auth.uid())
+  );
+
+drop policy if exists "comments: delete own" on public.comments;
+create policy "comments: delete own"
+  on public.comments for delete to authenticated
+  using (user_id = auth.uid());
+
+-- ---------------------------------------------------------------------------
+-- task_activity: append-only history, written by triggers (never by the app).
+-- kind: created | status_changed | title_changed | priority_changed |
+--       due_date_changed | description_changed | label_added | label_removed |
+--       assignee_added | assignee_removed
+-- ---------------------------------------------------------------------------
+create table if not exists public.task_activity (
+  id          uuid primary key default gen_random_uuid(),
+  task_id     uuid not null references public.tasks (id) on delete cascade,
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  kind        text not null,
+  data        jsonb not null default '{}'::jsonb,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists task_activity_task_id_created_at_idx on public.task_activity (task_id, created_at);
+
+alter table public.task_activity enable row level security;
+
+drop policy if exists "task_activity: select own" on public.task_activity;
+create policy "task_activity: select own"
+  on public.task_activity for select to authenticated
+  using (user_id = auth.uid());
+-- No insert/update/delete policies: only the security-definer triggers below write here.
+
+create or replace function public.log_task_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into task_activity (task_id, user_id, kind)
+    values (new.id, new.user_id, 'created');
+    return null;
+  end if;
+
+  if new.status is distinct from old.status then
+    insert into task_activity (task_id, user_id, kind, data)
+    values (new.id, new.user_id, 'status_changed', jsonb_build_object('from', old.status, 'to', new.status));
+  end if;
+  if new.title is distinct from old.title then
+    insert into task_activity (task_id, user_id, kind, data)
+    values (new.id, new.user_id, 'title_changed', jsonb_build_object('from', old.title, 'to', new.title));
+  end if;
+  if new.priority is distinct from old.priority then
+    insert into task_activity (task_id, user_id, kind, data)
+    values (new.id, new.user_id, 'priority_changed', jsonb_build_object('from', old.priority, 'to', new.priority));
+  end if;
+  if new.due_date is distinct from old.due_date then
+    insert into task_activity (task_id, user_id, kind, data)
+    values (new.id, new.user_id, 'due_date_changed', jsonb_build_object('from', old.due_date, 'to', new.due_date));
+  end if;
+  if new.description is distinct from old.description then
+    insert into task_activity (task_id, user_id, kind)
+    values (new.id, new.user_id, 'description_changed');
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists tasks_log_activity on public.tasks;
+create trigger tasks_log_activity
+  after insert or update on public.tasks
+  for each row execute function public.log_task_activity();
+
+create or replace function public.log_task_label_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  l record;
+begin
+  if tg_op = 'INSERT' then
+    select name, color into l from labels where id = new.label_id;
+    insert into task_activity (task_id, user_id, kind, data)
+    values (new.task_id, new.user_id, 'label_added', jsonb_build_object('name', l.name, 'color', l.color));
+  else
+    -- Skip when the task itself is being deleted (cascade); nothing to attach to.
+    if not exists (select 1 from tasks where id = old.task_id) then
+      return null;
+    end if;
+    select name, color into l from labels where id = old.label_id;
+    insert into task_activity (task_id, user_id, kind, data)
+    values (old.task_id, old.user_id, 'label_removed',
+            jsonb_build_object('name', coalesce(l.name, 'a label'), 'color', l.color));
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists task_labels_log_activity on public.task_labels;
+create trigger task_labels_log_activity
+  after insert or delete on public.task_labels
+  for each row execute function public.log_task_label_activity();
+
+create or replace function public.log_task_assignee_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  m record;
+begin
+  if tg_op = 'INSERT' then
+    select name, color into m from members where id = new.member_id;
+    insert into task_activity (task_id, user_id, kind, data)
+    values (new.task_id, new.user_id, 'assignee_added', jsonb_build_object('name', m.name, 'color', m.color));
+  else
+    if not exists (select 1 from tasks where id = old.task_id) then
+      return null;
+    end if;
+    select name, color into m from members where id = old.member_id;
+    insert into task_activity (task_id, user_id, kind, data)
+    values (old.task_id, old.user_id, 'assignee_removed',
+            jsonb_build_object('name', coalesce(m.name, 'a member'), 'color', m.color));
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists task_assignees_log_activity on public.task_assignees;
+create trigger task_assignees_log_activity
+  after insert or delete on public.task_assignees
+  for each row execute function public.log_task_assignee_activity();
