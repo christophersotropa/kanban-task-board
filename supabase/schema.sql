@@ -4,14 +4,54 @@
 create extension if not exists "pgcrypto";
 
 -- ---------------------------------------------------------------------------
+-- columns: the user's board columns (add, rename, reorder, delete).
+-- `is_done` marks a column whose tasks count as completed.
+-- ---------------------------------------------------------------------------
+create table if not exists public.columns (
+  id          uuid primary key default gen_random_uuid(),
+  title       text not null check (char_length(trim(title)) between 1 and 60),
+  color       text not null default '#94a3b8' check (color ~ '^#[0-9a-fA-F]{6}$'),
+  position    double precision not null default 0,
+  is_done     boolean not null default false,
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists columns_user_position_idx on public.columns (user_id, position);
+
+alter table public.columns enable row level security;
+
+drop policy if exists "columns: select own" on public.columns;
+create policy "columns: select own"
+  on public.columns for select to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists "columns: insert own" on public.columns;
+create policy "columns: insert own"
+  on public.columns for insert to authenticated
+  with check (user_id = auth.uid());
+
+drop policy if exists "columns: update own" on public.columns;
+create policy "columns: update own"
+  on public.columns for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "columns: delete own" on public.columns;
+create policy "columns: delete own"
+  on public.columns for delete to authenticated
+  using (user_id = auth.uid());
+
+-- ---------------------------------------------------------------------------
 -- tasks
 -- ---------------------------------------------------------------------------
 create table if not exists public.tasks (
   id          uuid primary key default gen_random_uuid(),
   title       text not null check (char_length(trim(title)) between 1 and 200),
   description text,
-  status      text not null default 'todo'
-              check (status in ('todo', 'in_progress', 'in_review', 'done')),
+  column_id   uuid not null references public.columns (id) on delete cascade,
+  -- Manual ordering within a column. Sparse floats: the app picks the midpoint
+  -- between neighbours on drop, so a reorder is a single-row update.
+  position    double precision not null default 0,
   priority    text not null default 'normal'
               check (priority in ('low', 'normal', 'high')),
   due_date    date,
@@ -22,22 +62,51 @@ create table if not exists public.tasks (
 create index if not exists tasks_user_id_created_at_idx
   on public.tasks (user_id, created_at desc);
 
--- Manual ordering within a column. Sparse floats: the app picks the midpoint
--- between neighbours on drop, so a reorder is a single-row update.
+-- Upgrade path for databases created before custom columns existed, where
+-- tasks had a fixed `status` text column instead of `column_id`.
 alter table public.tasks add column if not exists position double precision not null default 0;
+alter table public.tasks
+  add column if not exists column_id uuid references public.columns (id) on delete cascade;
 
-create index if not exists tasks_user_status_position_idx
-  on public.tasks (user_id, status, position);
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'tasks' and column_name = 'status'
+  ) then
+    -- Give every existing user the four original columns...
+    insert into public.columns (user_id, title, color, position, is_done)
+    select u.user_id, d.title, d.color, d.position, d.is_done
+    from (select distinct user_id from public.tasks) u
+    cross join (values
+      ('To Do',       '#94a3b8', 1000, false),
+      ('In Progress', '#3b82f6', 2000, false),
+      ('In Review',   '#f59e0b', 3000, false),
+      ('Done',        '#10b981', 4000, true)
+    ) as d (title, color, position, is_done)
+    where not exists (select 1 from public.columns c where c.user_id = u.user_id);
 
--- Backfill rows that predate the column (all still at the default 0).
-update public.tasks t
-set position = ranked.rn * 1000
-from (
-  select id, row_number() over (partition by user_id, status order by created_at) as rn
-  from public.tasks
-  where position = 0
-) ranked
-where t.id = ranked.id;
+    -- ...and point each task at the column matching its old status.
+    update public.tasks t
+    set column_id = c.id
+    from public.columns c
+    where t.column_id is null
+      and c.user_id = t.user_id
+      and c.title = case t.status
+        when 'in_progress' then 'In Progress'
+        when 'in_review'   then 'In Review'
+        when 'done'        then 'Done'
+        else 'To Do'
+      end;
+
+    alter table public.tasks drop column status;
+  end if;
+end $$;
+
+alter table public.tasks alter column column_id set not null;
+
+create index if not exists tasks_column_position_idx
+  on public.tasks (column_id, position);
 
 -- ---------------------------------------------------------------------------
 -- Row Level Security: each (guest) user can only touch their own rows.
@@ -54,14 +123,20 @@ drop policy if exists "tasks: insert own" on public.tasks;
 create policy "tasks: insert own"
   on public.tasks for insert
   to authenticated
-  with check (user_id = auth.uid());
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.columns c where c.id = column_id and c.user_id = auth.uid())
+  );
 
 drop policy if exists "tasks: update own" on public.tasks;
 create policy "tasks: update own"
   on public.tasks for update
   to authenticated
   using (user_id = auth.uid())
-  with check (user_id = auth.uid());
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.columns c where c.id = column_id and c.user_id = auth.uid())
+  );
 
 drop policy if exists "tasks: delete own" on public.tasks;
 create policy "tasks: delete own"
@@ -274,9 +349,12 @@ begin
     return null;
   end if;
 
-  if new.status is distinct from old.status then
+  -- Column titles are stored (not ids) so history survives renames and deletes.
+  if new.column_id is distinct from old.column_id then
     insert into task_activity (task_id, user_id, kind, data)
-    values (new.id, new.user_id, 'status_changed', jsonb_build_object('from', old.status, 'to', new.status));
+    values (new.id, new.user_id, 'status_changed', jsonb_build_object(
+      'from', (select title from columns where id = old.column_id),
+      'to',   (select title from columns where id = new.column_id)));
   end if;
   if new.title is distinct from old.title then
     insert into task_activity (task_id, user_id, kind, data)

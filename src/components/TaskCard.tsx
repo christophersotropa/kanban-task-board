@@ -52,14 +52,15 @@ function DueBadge({ dueDate, done }: { dueDate: string; done: boolean }) {
 
 interface TaskCardProps {
   task: Task
+  /** The task sits in a column that counts as done. */
+  done?: boolean
   /** Visual variant: the floating copy rendered in the DragOverlay. */
   overlay?: boolean
 }
 
 /** Pure presentational card, Trello-style: labels, title, badge row. */
-export function TaskCard({ task, overlay = false }: TaskCardProps) {
+export function TaskCard({ task, done = false, overlay = false }: TaskCardProps) {
   const priority = PRIORITY_STYLES[task.priority]
-  const done = task.status === 'done'
   const comments = commentCount(task)
   return (
     <article
@@ -124,6 +125,7 @@ export function TaskCard({ task, overlay = false }: TaskCardProps) {
 
 interface SortableTaskCardProps {
   task: Task
+  done?: boolean
   onOpen: (task: Task) => void
 }
 
@@ -132,7 +134,7 @@ interface SortableTaskCardProps {
  * the original fades to a placeholder while dragging. A plain click (no
  * movement past the sensor threshold) opens the task.
  */
-export function SortableTaskCard({ task, onOpen }: SortableTaskCardProps) {
+export function SortableTaskCard({ task, done, onOpen }: SortableTaskCardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { type: 'card', task },
@@ -140,6 +142,7 @@ export function SortableTaskCard({ task, onOpen }: SortableTaskCardProps) {
   return (
     <div
       ref={setNodeRef}
+      data-task-id={task.id}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       {...listeners}
       {...attributes}
@@ -151,7 +154,7 @@ export function SortableTaskCard({ task, onOpen }: SortableTaskCardProps) {
         isDragging ? 'opacity-30' : ''
       }`}
     >
-      <TaskCard task={task} />
+      <TaskCard task={task} done={done} />
     </div>
   )
 }

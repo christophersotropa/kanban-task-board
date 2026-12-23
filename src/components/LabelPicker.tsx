@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { SWATCH_COLORS, type Label } from '../lib/types'
 import { ColorSwatches } from './ColorSwatches'
 import { LabelChip } from './LabelChip'
@@ -22,9 +22,8 @@ export function LabelPicker({ allLabels, selected, onToggle, onCreate, onDelete 
 
   const selectedIds = new Set(selected.map((l) => l.id))
 
-  async function handleCreate(event: FormEvent) {
-    event.preventDefault()
-    if (!name.trim()) return
+  async function handleCreate() {
+    if (!name.trim() || busy) return
     setBusy(true)
     setError(null)
     const result = await onCreate(name, color)
@@ -69,18 +68,26 @@ export function LabelPicker({ allLabels, selected, onToggle, onCreate, onDelete 
       )}
 
       {creating && (
-        <form onSubmit={handleCreate} className="mt-2 rounded-lg border border-edge bg-canvas p-2.5">
+        // Not a <form>: this renders inside the task detail form, and forms can't nest.
+        <div className="mt-2 rounded-lg border border-edge bg-canvas p-2.5">
           <div className="flex gap-2">
             <input
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void handleCreate()
+                }
+              }}
               maxLength={40}
               placeholder="Label name"
               className="min-w-0 flex-1 rounded-md border border-edge bg-canvas px-2 py-1 text-xs text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
             />
             <button
-              type="submit"
+              type="button"
+              onClick={() => void handleCreate()}
               disabled={busy || !name.trim()}
               className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
             >
@@ -102,7 +109,7 @@ export function LabelPicker({ allLabels, selected, onToggle, onCreate, onDelete 
             <ColorSwatches value={color} onChange={setColor} label="Label color" />
           </div>
           {error && <p className="mt-2 text-[11px] text-rose-600 dark:text-rose-400">{error}</p>}
-        </form>
+        </div>
       )}
     </div>
   )

@@ -1,5 +1,3 @@
-import type { Task, TaskStatus } from './types'
-
 export const POSITION_GAP = 1000
 
 /** A sort key that lands strictly between two neighbours (either may be absent). */
@@ -10,15 +8,18 @@ export function between(prev: number | undefined, next: number | undefined): num
   return (prev + next) / 2
 }
 
-/** Sort key that places a new task at the bottom of `status`. */
-export function positionAtEnd(tasks: Task[], status: TaskStatus): number {
+/** Sort key that places a new item after everything in `items`. */
+export function positionAtEnd(items: { position: number }[]): number {
   let max: number | undefined
-  for (const t of tasks) {
-    if (t.status === status && (max === undefined || t.position > max)) max = t.position
+  for (const item of items) {
+    if (max === undefined || item.position > max) max = item.position
   }
   return between(max, undefined)
 }
 
-export function byPosition(a: Task, b: Task): number {
-  return a.position - b.position || a.created_at.localeCompare(b.created_at)
+export function byPosition(
+  a: { position: number; created_at?: string },
+  b: { position: number; created_at?: string },
+): number {
+  return a.position - b.position || (a.created_at ?? '').localeCompare(b.created_at ?? '')
 }
