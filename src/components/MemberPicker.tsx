@@ -44,8 +44,9 @@ export function MemberPicker({ allMembers, selected, onToggle, onCreate, onDelet
               <button
                 type="button"
                 aria-label={`Remove ${member.name} from the team`}
+                title={`Remove ${member.name} from the team`}
                 onClick={() => onDelete(member)}
-                className="absolute -top-1 -right-1 hidden size-4 items-center justify-center rounded-full bg-ink-900 text-canvas shadow group-hover/member:flex focus-visible:flex"
+                className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-ink-500 text-canvas shadow transition-colors hover:bg-rose-600 hover:text-white"
               >
                 <svg viewBox="0 0 16 16" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" strokeLinecap="round" />

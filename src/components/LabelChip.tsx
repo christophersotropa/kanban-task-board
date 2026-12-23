@@ -53,7 +53,8 @@ export function LabelChip({ label, size = 'sm', selected, onClick, onRemove }: L
               onRemove()
             }
           }}
-          className="-mr-0.5 rounded-sm opacity-50 hover:opacity-100"
+          title={`Delete label ${label.name}`}
+          className="-mr-0.5 cursor-pointer rounded-sm opacity-70 transition-opacity hover:opacity-100"
         >
           <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.75">
             <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" strokeLinecap="round" />

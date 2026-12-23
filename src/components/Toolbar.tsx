@@ -12,6 +12,8 @@ interface ToolbarProps {
   labels: Label[]
   members: Member[]
   onCreateMember: (name: string, color: string) => Promise<{ data: Member | null; error: string | null }>
+  onDeleteLabel: (label: Label) => void
+  onDeleteMember: (member: Member) => void
   matchCount: number
   totalCount: number
 }
@@ -22,11 +24,17 @@ export function Toolbar({
   labels,
   members,
   onCreateMember,
+  onDeleteLabel,
+  onDeleteMember,
   matchCount,
   totalCount,
 }: ToolbarProps) {
   const active = hasActiveFilters(filters)
   const [addingMember, setAddingMember] = useState(false)
+  // Edit mode turns the label and member filters into delete buttons.
+  const [editing, setEditing] = useState(false)
+  const canEdit = labels.length + members.length > 0
+  const managing = editing && canEdit
 
   return (
     <div className="border-b border-edge bg-canvas/60">
@@ -75,23 +83,46 @@ export function Toolbar({
 
         {labels.length > 0 && (
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by label">
-            {labels.map((label) => (
-              <LabelChip
-                key={label.id}
-                label={label}
-                selected={filters.labelIds.has(label.id)}
-                onClick={() => onChange({ ...filters, labelIds: toggle(filters.labelIds, label.id) })}
-              />
-            ))}
+            {labels.map((label) =>
+              managing ? (
+                <LabelChip key={label.id} label={label} onRemove={() => onDeleteLabel(label)} />
+              ) : (
+                <LabelChip
+                  key={label.id}
+                  label={label}
+                  selected={filters.labelIds.has(label.id)}
+                  onClick={() => onChange({ ...filters, labelIds: toggle(filters.labelIds, label.id) })}
+                />
+              ),
+            )}
           </div>
         )}
 
         {/* Team: avatars double as assignee filters. */}
         <div className="flex items-center gap-1.5" role="group" aria-label="Filter by assignee">
           {members.length > 0 && (
-            <div className="flex -space-x-1">
+            <div className={`flex ${managing ? 'gap-1.5' : '-space-x-1'}`}>
               {members.map((member) => {
                 const on = filters.memberIds.has(member.id)
+                if (managing) {
+                  return (
+                    <button
+                      key={member.id}
+                      type="button"
+                      title={`Remove ${member.name}`}
+                      aria-label={`Remove ${member.name} from the team`}
+                      onClick={() => onDeleteMember(member)}
+                      className="relative rounded-full ring-2 ring-canvas transition-shadow hover:ring-rose-500"
+                    >
+                      <Avatar member={member} size="md" />
+                      <span className="absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-rose-600 text-white">
+                        <svg viewBox="0 0 16 16" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="2.25">
+                          <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" strokeLinecap="round" />
+                        </svg>
+                      </span>
+                    </button>
+                  )
+                }
                 return (
                   <button
                     key={member.id}
@@ -122,6 +153,22 @@ export function Toolbar({
             <span className="sr-only">Add a team member</span>
           </button>
         </div>
+
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setEditing((v) => !v)}
+            aria-pressed={managing}
+            title="Delete labels or team members"
+            className={`rounded-md px-2 py-1 text-[11px] font-medium ring-1 ring-inset transition-colors ${
+              managing
+                ? 'bg-ink-900 text-canvas ring-ink-900'
+                : 'bg-canvas text-ink-500 ring-edge hover:text-ink-900'
+            }`}
+          >
+            {managing ? 'Done' : 'Edit'}
+          </button>
+        )}
 
         {active && (
           <div className="ml-auto flex items-center gap-2 text-[11px] text-ink-500">

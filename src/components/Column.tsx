@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ColumnPatch } from '../hooks/useColumns'
 import type { BoardColumn, Task } from '../lib/types'
 import { QuickAdd } from './QuickAdd'
-import { SortableTaskCard } from './TaskCard'
+import { SortableTaskCard, TaskCard } from './TaskCard'
 
 interface ColumnProps {
   column: BoardColumn
@@ -18,6 +18,9 @@ interface ColumnProps {
   /** True when filters hide tasks, so the empty state can say so. */
   filtered?: boolean
 }
+
+/** Siblings glide aside on the same curve the dragged column settles with. */
+const SLIDE = { duration: 260, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
 
 const menuItemClass =
   'flex w-full items-center rounded-md px-2 py-1.5 text-left text-xs font-medium transition-colors'
@@ -45,6 +48,7 @@ export function Column({
       id: column.id,
       data: { type: 'column', columnId: column.id },
       disabled: editing,
+      transition: SLIDE,
     })
   const draggingCard = active?.data.current?.type === 'card'
   const highlighted = draggingCard && (isOver || tasks.some((t) => t.id === active?.id))
@@ -91,7 +95,11 @@ export function Column({
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={`relative flex max-h-full w-[82vw] shrink-0 snap-center flex-col self-start rounded-xl ring-1 transition-colors duration-150 sm:w-72 sm:snap-align-none ${
         highlighted ? 'bg-brand-50 ring-brand-200' : 'bg-column ring-ink-900/[0.04]'
-      } ${isDragging ? 'z-10 opacity-80 shadow-xl ring-brand-200' : ''}`}
+      } ${
+        // The lifted copy follows the pointer (see ColumnOverlay); what stays
+        // behind is an empty outline marking where the column will land.
+        isDragging ? 'bg-brand-50! ring-2! ring-brand-500/50! [&>*]:invisible' : ''
+      }`}
     >
       <header
         {...(editing ? {} : listeners)}
@@ -225,6 +233,26 @@ export function Column({
         </SortableContext>
       </div>
       <QuickAdd onAdd={(title) => onQuickAdd(column.id, title)} />
+    </section>
+  )
+}
+
+/** Static copy of a column shown under the pointer while it is being dragged. */
+export function ColumnOverlay({ column, tasks }: { column: BoardColumn; tasks: Task[] }) {
+  return (
+    <section className="flex max-h-[80vh] w-full cursor-grabbing flex-col overflow-hidden rounded-xl bg-column opacity-95 shadow-2xl ring-2 ring-brand-500/60">
+      <header className="flex items-center gap-2 px-3 pt-3 pb-2">
+        <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: column.color }} />
+        <h2 className="min-w-0 truncate text-[13px] font-semibold text-ink-700">{column.title}</h2>
+        <span className="ml-auto rounded-md bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-ink-500 ring-1 ring-inset ring-edge">
+          {tasks.length}
+        </span>
+      </header>
+      <div className="flex min-h-0 flex-col gap-2 overflow-hidden px-2 pb-3">
+        {tasks.map((task) => (
+          <TaskCard key={task.id} task={task} done={column.is_done} />
+        ))}
+      </div>
     </section>
   )
 }

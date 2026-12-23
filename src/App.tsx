@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Board } from './components/Board'
 import { Celebration } from './components/Celebration'
 import { BoardSkeleton, ErrorState, SetupState } from './components/BoardStates'
@@ -20,6 +20,8 @@ import { isSupabaseConfigured } from './lib/supabase'
 import type { BoardColumn, Label, Member, Task } from './lib/types'
 
 const NO_STATS: BoardStats = { total: 0, done: 0, overdue: 0 }
+/** How long a trashed card can be restored; a little under the toast's lifetime. */
+const UNDO_MS = 4400
 
 export default function App() {
   const { theme, toggle } = useTheme()
@@ -67,6 +69,10 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
   const [toast, setToast] = useState<ToastMessage | null>(null)
+  // A card dropped on the trash is only hidden at first; the real delete runs
+  // when the undo window closes, so Undo restores it with nothing lost.
+  const [trashedId, setTrashedId] = useState<string | null>(null)
+  const trashTimer = useRef<number | undefined>(undefined)
 
   const closeDialog = () => setDialogOpen(false)
   const endCelebration = useCallback(() => setCelebration(null), [])
@@ -108,10 +114,40 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
     return updateTask(taskId, { ...patch, position })
   }
 
-  async function handleTrashTask(taskId: string) {
+  async function commitTrash(taskId: string) {
+    window.clearTimeout(trashTimer.current)
     const result = await deleteTask(taskId)
+    setTrashedId((current) => (current === taskId ? null : current))
     if (result.error) showError(`Couldn't delete the task — ${result.error}`)
   }
+
+  function undoTrash() {
+    window.clearTimeout(trashTimer.current)
+    setTrashedId(null)
+    setToast(null)
+  }
+
+  function handleTrashTask(taskId: string) {
+    // Only one undo at a time: trashing again finalises the previous one.
+    if (trashedId) void commitTrash(trashedId)
+    const title = tasks.find((t) => t.id === taskId)?.title ?? 'Task'
+    setTrashedId(taskId)
+    setToast({
+      id: Date.now(),
+      tone: 'info',
+      text: `Deleted “${title.length > 40 ? `${title.slice(0, 40)}…` : title}”`,
+      action: { label: 'Undo', onClick: undoTrash },
+    })
+    trashTimer.current = window.setTimeout(() => void commitTrash(taskId), UNDO_MS)
+  }
+
+  // Closing or reloading the tab inside the undo window still deletes the card.
+  useEffect(() => {
+    if (!trashedId) return
+    const flush = () => void deleteTask(trashedId)
+    window.addEventListener('pagehide', flush)
+    return () => window.removeEventListener('pagehide', flush)
+  }, [trashedId, deleteTask])
 
   async function handleUpdateColumn(columnId: string, patch: ColumnPatch) {
     const result = await board.updateColumn(columnId, patch)
@@ -147,22 +183,28 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
     setFilters((f) => ({ ...f, memberIds: without(f.memberIds, member.id) }))
   }
 
+  // What the board shows: everything except a card waiting out its undo window.
+  const boardTasks = useMemo(
+    () => (trashedId ? tasks.filter((t) => t.id !== trashedId) : tasks),
+    [tasks, trashedId],
+  )
+
   const stats = useMemo<BoardStats>(
     () => ({
-      total: tasks.length,
-      done: tasks.filter((t) => doneColumnIds.has(t.column_id)).length,
-      overdue: tasks.filter(
+      total: boardTasks.length,
+      done: boardTasks.filter((t) => doneColumnIds.has(t.column_id)).length,
+      overdue: boardTasks.filter(
         (t) =>
           !doneColumnIds.has(t.column_id) && t.due_date && dueUrgency(t.due_date) === 'overdue',
       ).length,
     }),
-    [tasks, doneColumnIds],
+    [boardTasks, doneColumnIds],
   )
 
   const filtered = hasActiveFilters(filters)
   const visibleTasks = useMemo(
-    () => (filtered ? tasks.filter((t) => matchesFilters(t, filters)) : tasks),
-    [tasks, filters, filtered],
+    () => (filtered ? boardTasks.filter((t) => matchesFilters(t, filters)) : boardTasks),
+    [boardTasks, filters, filtered],
   )
 
   const loadError = error ?? board.error
@@ -202,8 +244,10 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
             labels={labels}
             members={members}
             onCreateMember={createMember}
+            onDeleteLabel={handleDeleteLabel}
+            onDeleteMember={handleDeleteMember}
             matchCount={visibleTasks.length}
-            totalCount={tasks.length}
+            totalCount={boardTasks.length}
           />
           <Board
             columns={columns}
