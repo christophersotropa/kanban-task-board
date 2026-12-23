@@ -27,7 +27,7 @@ import type { ColumnPatch } from '../hooks/useColumns'
 import { between } from '../lib/position'
 import type { BoardColumn, Task } from '../lib/types'
 import { AddColumn } from './AddColumn'
-import { Column } from './Column'
+import { Column, ColumnOverlay } from './Column'
 import { TaskCard } from './TaskCard'
 
 interface BoardProps {
@@ -47,15 +47,24 @@ interface BoardProps {
 const TRASH_ID = 'trash'
 
 /**
- * Columns only collide with other columns. Cards prefer the trash, then
+ * Columns only collide with other columns, judged by horizontal distance. Cards prefer the trash, then
  * whatever is under the pointer, then overlap (keyboard drags, never trash).
  */
 const collisionDetection: CollisionDetection = (args) => {
   if (args.active.data.current?.type === 'column') {
-    return closestCenter({
-      ...args,
-      droppableContainers: args.droppableContainers.filter((c) => c.data.current?.type === 'column'),
-    })
+    const columns = args.droppableContainers.filter((c) => c.data.current?.type === 'column')
+    const x = args.pointerCoordinates?.x
+    if (x === undefined) return closestCenter({ ...args, droppableContainers: columns })
+    // Only the pointer's horizontal position matters, so columns of different
+    // heights swap at the same point and the order never flickers.
+    let best: { id: (typeof columns)[number]['id']; distance: number } | null = null
+    for (const column of columns) {
+      const rect = args.droppableRects.get(column.id)
+      if (!rect) continue
+      const distance = Math.abs(x - (rect.left + rect.width / 2))
+      if (!best || distance < best.distance) best = { id: column.id, distance }
+    }
+    return best ? [{ id: best.id }] : []
   }
   const within = pointerWithin(args)
   const trash = within.find((c) => c.id === TRASH_ID)
@@ -117,6 +126,7 @@ export function Board({
   filtered,
 }: BoardProps) {
   const [activeTask, setActiveTask] = useState<Task | null>(null)
+  const [activeColumnId, setActiveColumnId] = useState<string | null>(null)
   const [overTrash, setOverTrash] = useState(false)
   // While dragging, a local copy of the list lets the card preview its new
   // column before anything is saved. Null when idle.
@@ -135,12 +145,16 @@ export function Board({
 
   function reset() {
     setActiveTask(null)
+    setActiveColumnId(null)
     setOverTrash(false)
     setDraft(null)
   }
 
   function handleDragStart(event: DragStartEvent) {
-    if (event.active.data.current?.type === 'column') return
+    if (event.active.data.current?.type === 'column') {
+      setActiveColumnId(String(event.active.id))
+      return
+    }
     const task = tasks.find((t) => t.id === event.active.id) ?? null
     setActiveTask(task)
     setDraft(tasks)
@@ -186,6 +200,7 @@ export function Board({
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event
     if (active.data.current?.type === 'column') {
+      reset()
       handleColumnDrop(event)
       return
     }
@@ -219,6 +234,7 @@ export function Board({
     onMoveTask(dragged.id, dragged.column_id, position)
   }
 
+  const activeColumn = columns.find((c) => c.id === activeColumnId)
   const doneColumnIds = new Set(columns.filter((c) => c.is_done).map((c) => c.id))
 
   return (
@@ -249,8 +265,13 @@ export function Board({
         <AddColumn onAdd={onAddColumn} />
       </main>
       <TrashZone visible={activeTask !== null} />
-      <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
-        {activeTask ? (
+      <DragOverlay dropAnimation={{ duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
+        {activeColumn ? (
+          <ColumnOverlay
+            column={activeColumn}
+            tasks={tasks.filter((t) => t.column_id === activeColumn.id)}
+          />
+        ) : activeTask ? (
           <div className={`w-72 px-2 transition-[opacity,scale] duration-150 ${overTrash ? 'scale-90 opacity-60' : ''}`}>
             <TaskCard task={activeTask} done={doneColumnIds.has(activeTask.column_id)} overlay />
           </div>
