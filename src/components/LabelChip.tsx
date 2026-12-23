@@ -12,13 +12,14 @@ interface LabelChipProps {
 export function LabelChip({ label, size = 'sm', selected, onClick, onRemove }: LabelChipProps) {
   const style = {
     '--label': label.color,
+    // Mixed against the theme tokens so chips stay legible in light and dark.
     backgroundColor: selected
-      ? 'color-mix(in srgb, var(--label) 18%, white)'
-      : 'color-mix(in srgb, var(--label) 10%, white)',
-    color: 'color-mix(in srgb, var(--label) 75%, black)',
+      ? 'color-mix(in srgb, var(--label) 22%, var(--color-canvas))'
+      : 'color-mix(in srgb, var(--label) 12%, var(--color-canvas))',
+    color: 'color-mix(in srgb, var(--label) 70%, var(--color-ink-900))',
     boxShadow: selected
-      ? 'inset 0 0 0 1.5px color-mix(in srgb, var(--label) 70%, white)'
-      : 'inset 0 0 0 1px color-mix(in srgb, var(--label) 30%, white)',
+      ? 'inset 0 0 0 1.5px color-mix(in srgb, var(--label) 70%, var(--color-canvas))'
+      : 'inset 0 0 0 1px color-mix(in srgb, var(--label) 35%, var(--color-canvas))',
   } as React.CSSProperties
 
   const padding = size === 'sm' ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-1 text-xs'

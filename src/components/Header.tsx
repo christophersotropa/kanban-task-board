@@ -1,3 +1,5 @@
+import type { Theme } from '../hooks/useTheme'
+
 export interface BoardStats {
   total: number
   done: number
@@ -6,15 +8,17 @@ export interface BoardStats {
 
 interface HeaderProps {
   stats: BoardStats
+  theme: Theme
+  onToggleTheme: () => void
   onNewTask?: () => void
 }
 
 function Stat({ value, label, tone }: { value: number; label: string; tone?: 'danger' | 'success' }) {
   const color =
     tone === 'danger' && value > 0
-      ? 'text-rose-600'
+      ? 'text-rose-600 dark:text-rose-400'
       : tone === 'success' && value > 0
-        ? 'text-emerald-600'
+        ? 'text-emerald-600 dark:text-emerald-400'
         : 'text-ink-900'
   return (
     <div className="flex items-baseline gap-1">
@@ -24,7 +28,7 @@ function Stat({ value, label, tone }: { value: number; label: string; tone?: 'da
   )
 }
 
-export function Header({ stats, onNewTask }: HeaderProps) {
+export function Header({ stats, theme, onToggleTheme, onNewTask }: HeaderProps) {
   const pct = stats.total === 0 ? 0 : Math.round((stats.done / stats.total) * 100)
   return (
     <header className="flex items-center gap-3 border-b border-edge bg-canvas px-4 py-3 sm:px-5">
@@ -45,7 +49,7 @@ export function Header({ stats, onNewTask }: HeaderProps) {
         <Stat value={stats.done} label="done" tone="success" />
         <Stat value={stats.overdue} label="overdue" tone="danger" />
         <div className="flex items-center gap-2">
-          <div className="h-1.5 w-20 overflow-hidden rounded-full bg-zinc-200">
+          <div className="h-1.5 w-20 overflow-hidden rounded-full bg-edge">
             <div
               className="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
               style={{ width: `${pct}%` }}
@@ -55,17 +59,40 @@ export function Header({ stats, onNewTask }: HeaderProps) {
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={onNewTask}
-        disabled={!onNewTask}
-        className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:opacity-50"
-      >
-        <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.75">
-          <path d="M8 3.5v9M3.5 8h9" strokeLinecap="round" />
-        </svg>
-        New task
-      </button>
+      <div className="ml-auto flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          className="rounded-lg p-1.5 text-ink-500 transition-colors hover:bg-edge hover:text-ink-900"
+        >
+          {theme === 'dark' ? (
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.75">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.75">
+              <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" strokeLinejoin="round" />
+            </svg>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={onNewTask}
+          disabled={!onNewTask}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:opacity-50"
+        >
+          <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.75">
+            <path d="M8 3.5v9M3.5 8h9" strokeLinecap="round" />
+          </svg>
+          New task
+        </button>
+      </div>
     </header>
   )
 }

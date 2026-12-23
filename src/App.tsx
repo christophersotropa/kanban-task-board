@@ -9,26 +9,34 @@ import { Toolbar } from './components/Toolbar'
 import { useGuestSession } from './hooks/useGuestSession'
 import { useLabels } from './hooks/useLabels'
 import { useTasks } from './hooks/useTasks'
+import { useTheme } from './hooks/useTheme'
 import { EMPTY_FILTERS, hasActiveFilters, matchesFilters, type Filters } from './lib/filters'
 import { dueUrgency } from './lib/format'
 import { isSupabaseConfigured } from './lib/supabase'
 import type { Label, Task, TaskStatus } from './lib/types'
+import type { Theme } from './hooks/useTheme'
 
 const NO_STATS: BoardStats = { total: 0, done: 0, overdue: 0 }
 
 export default function App() {
+  const { theme, toggle } = useTheme()
   if (!isSupabaseConfigured) {
     return (
       <div className="flex h-full flex-col">
-        <Header stats={NO_STATS} />
+        <Header stats={NO_STATS} theme={theme} onToggleTheme={toggle} />
         <SetupState />
       </div>
     )
   }
-  return <ConnectedApp />
+  return <ConnectedApp theme={theme} onToggleTheme={toggle} />
 }
 
-function ConnectedApp() {
+interface ConnectedAppProps {
+  theme: Theme
+  onToggleTheme: () => void
+}
+
+function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
   const session = useGuestSession()
   const {
     tasks,
@@ -58,6 +66,11 @@ function ConnectedApp() {
   const closeTask = useCallback(() => setSelectedId(null), [])
   const dismissToast = useCallback(() => setToast(null), [])
   const showError = (text: string) => setToast({ id: Date.now(), text })
+
+  const quickAdd = useCallback(
+    (status: TaskStatus, title: string) => createTask({ title, priority: 'normal', status }),
+    [createTask],
+  )
 
   async function handleMoveTask(taskId: string, status: TaskStatus) {
     const result = await moveTask(taskId, status)
@@ -102,7 +115,12 @@ function ConnectedApp() {
 
   return (
     <div className="flex h-full flex-col">
-      <Header stats={stats} onNewTask={ready ? () => openDialog() : undefined} />
+      <Header
+        stats={stats}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        onNewTask={ready ? () => openDialog() : undefined}
+      />
 
       {session.status === 'error' ? (
         <ErrorState
@@ -130,7 +148,7 @@ function ConnectedApp() {
           />
           <Board
             tasks={visibleTasks}
-            onAddTask={openDialog}
+            onQuickAdd={quickAdd}
             onMoveTask={handleMoveTask}
             onOpenTask={openTask}
             filtered={filtered}

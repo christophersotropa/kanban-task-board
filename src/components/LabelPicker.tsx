@@ -54,7 +54,7 @@ export function LabelPicker({ allLabels, selected, onToggle, onCreate, onDelete 
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="inline-flex items-center gap-1 rounded-md border border-dashed border-zinc-300 px-2 py-1 text-xs font-medium text-ink-500 transition-colors hover:border-zinc-400 hover:text-ink-700"
+            className="inline-flex items-center gap-1 rounded-md border border-dashed border-edge px-2 py-1 text-xs font-medium text-ink-500 transition-colors hover:border-ink-400 hover:text-ink-700"
           >
             <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.5">
               <path d="M8 3.5v9M3.5 8h9" strokeLinecap="round" />
@@ -76,7 +76,7 @@ export function LabelPicker({ allLabels, selected, onToggle, onCreate, onDelete 
               onChange={(e) => setName(e.target.value)}
               maxLength={40}
               placeholder="Label name"
-              className="min-w-0 flex-1 rounded-md border border-edge px-2 py-1 text-xs outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+              className="min-w-0 flex-1 rounded-md border border-edge bg-canvas px-2 py-1 text-xs text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
             />
             <button
               type="submit"
@@ -92,7 +92,7 @@ export function LabelPicker({ allLabels, selected, onToggle, onCreate, onDelete 
                 setCreating(false)
                 setError(null)
               }}
-              className="rounded-md px-2 py-1 text-xs font-medium text-ink-500 hover:bg-zinc-100"
+              className="rounded-md px-2 py-1 text-xs font-medium text-ink-500 hover:bg-edge"
             >
               Cancel
             </button>
@@ -113,7 +113,7 @@ export function LabelPicker({ allLabels, selected, onToggle, onCreate, onDelete 
               />
             ))}
           </div>
-          {error && <p className="mt-2 text-[11px] text-rose-600">{error}</p>}
+          {error && <p className="mt-2 text-[11px] text-rose-600 dark:text-rose-400">{error}</p>}
         </form>
       )}
     </div>

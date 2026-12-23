@@ -130,7 +130,7 @@ export function TaskDetailPanel({
         type="button"
         aria-label="Close task details"
         onClick={onClose}
-        className="fixed inset-0 z-20 bg-ink-900/20 backdrop-blur-[1px]"
+        className="fixed inset-0 z-20 bg-black/30 backdrop-blur-[1px]"
       />
       <aside
         role="dialog"
@@ -147,7 +147,7 @@ export function TaskDetailPanel({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="ml-auto rounded-md p-1 text-ink-400 transition-colors hover:bg-zinc-200 hover:text-ink-700"
+            className="ml-auto rounded-md p-1 text-ink-400 transition-colors hover:bg-edge hover:text-ink-700"
           >
             <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.5">
               <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
@@ -262,7 +262,7 @@ export function TaskDetailPanel({
             </div>
 
             {error && (
-              <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-inset ring-rose-200">
+              <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30">
                 {error}
               </p>
             )}
@@ -277,7 +277,7 @@ export function TaskDetailPanel({
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 ${
                 confirmDelete
                   ? 'bg-rose-600 text-white hover:bg-rose-700'
-                  : 'text-rose-600 hover:bg-rose-50'
+                  : 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10'
               }`}
             >
               {deleting && <Spinner />}
@@ -288,7 +288,7 @@ export function TaskDetailPanel({
                 <button
                   type="button"
                   onClick={() => setDraft(toDraft(task))}
-                  className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-700 transition-colors hover:bg-zinc-200"
+                  className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-700 transition-colors hover:bg-edge"
                 >
                   Discard
                 </button>
