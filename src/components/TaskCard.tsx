@@ -64,8 +64,16 @@ export function TaskCard({ task, overlay = false }: TaskCardProps) {
   )
 }
 
-/** Card wired to dnd-kit; the original fades to a placeholder while dragging. */
-export function DraggableTaskCard({ task }: { task: Task }) {
+interface DraggableTaskCardProps {
+  task: Task
+  onOpen: (task: Task) => void
+}
+
+/**
+ * Card wired to dnd-kit; the original fades to a placeholder while dragging.
+ * A plain click (no movement past the sensor threshold) opens the task.
+ */
+export function DraggableTaskCard({ task, onOpen }: DraggableTaskCardProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
     data: { task },
@@ -76,6 +84,10 @@ export function DraggableTaskCard({ task }: { task: Task }) {
       style={{ transform: CSS.Translate.toString(transform) }}
       {...listeners}
       {...attributes}
+      onClick={() => onOpen(task)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onOpen(task)
+      }}
       className={`touch-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
         isDragging ? 'opacity-30' : ''
       }`}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { NewTaskInput } from '../hooks/useTasks'
 import { COLUMNS, type TaskPriority, type TaskStatus } from '../lib/types'
+import { PRIORITIES, fieldClass, labelClass } from './fields'
 
 interface NewTaskDialogProps {
   open: boolean
@@ -8,16 +9,6 @@ interface NewTaskDialogProps {
   onClose: () => void
   onCreate: (input: NewTaskInput) => Promise<{ error: string | null }>
 }
-
-const PRIORITIES: { value: TaskPriority; label: string }[] = [
-  { value: 'low', label: 'Low' },
-  { value: 'normal', label: 'Normal' },
-  { value: 'high', label: 'High' },
-]
-
-const fieldClass =
-  'w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 outline-none transition-shadow focus:border-brand-500 focus:ring-2 focus:ring-brand-100'
-const labelClass = 'mb-1 block text-xs font-medium text-ink-700'
 
 export function NewTaskDialog({ open, initialStatus, onClose, onCreate }: NewTaskDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
