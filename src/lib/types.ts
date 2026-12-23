@@ -8,6 +8,13 @@ export interface Label {
   color: string // #rrggbb
 }
 
+/** A team member the user can assign tasks to (not an auth user). */
+export interface Member {
+  id: string
+  name: string
+  color: string // #rrggbb, used for the avatar
+}
+
 export interface Task {
   id: string
   title: string
@@ -18,6 +25,7 @@ export interface Task {
   user_id: string
   created_at: string
   labels: Label[]
+  assignees: Member[]
 }
 
 export interface ColumnDef {
@@ -34,8 +42,8 @@ export const COLUMNS: ColumnDef[] = [
   { status: 'done', title: 'Done', accent: 'var(--color-status-done)' },
 ]
 
-/** Preset swatches offered when creating a label. */
-export const LABEL_COLORS = [
+/** Preset swatches offered when creating a label or a team member. */
+export const SWATCH_COLORS = [
   '#ef4444', // red
   '#f97316', // orange
   '#eab308', // yellow

@@ -8,13 +8,13 @@ import { Toast, type ToastMessage } from './components/Toast'
 import { Toolbar } from './components/Toolbar'
 import { useGuestSession } from './hooks/useGuestSession'
 import { useLabels } from './hooks/useLabels'
+import { useMembers } from './hooks/useMembers'
 import { useTasks } from './hooks/useTasks'
-import { useTheme } from './hooks/useTheme'
-import { EMPTY_FILTERS, hasActiveFilters, matchesFilters, type Filters } from './lib/filters'
+import { useTheme, type Theme } from './hooks/useTheme'
+import { EMPTY_FILTERS, hasActiveFilters, matchesFilters, without, type Filters } from './lib/filters'
 import { dueUrgency } from './lib/format'
 import { isSupabaseConfigured } from './lib/supabase'
-import type { Label, Task, TaskStatus } from './lib/types'
-import type { Theme } from './hooks/useTheme'
+import type { Label, Member, Task, TaskStatus } from './lib/types'
 
 const NO_STATS: BoardStats = { total: 0, done: 0, overdue: 0 }
 
@@ -47,10 +47,12 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
     updateTask,
     moveTask,
     setTaskLabels,
-    stripLabel,
+    setTaskAssignees,
+    stripRelated,
     deleteTask,
   } = useTasks(session.userId)
   const { labels, createLabel, deleteLabel } = useLabels(session.userId)
+  const { members, createMember, deleteMember } = useMembers(session.userId)
 
   const [dialog, setDialog] = useState<{ open: boolean; status: TaskStatus }>({
     open: false,
@@ -83,13 +85,18 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
       showError(`Couldn't delete the label — ${result.error}`)
       return
     }
-    stripLabel(label.id)
-    setFilters((f) => {
-      if (!f.labelIds.has(label.id)) return f
-      const labelIds = new Set(f.labelIds)
-      labelIds.delete(label.id)
-      return { ...f, labelIds }
-    })
+    stripRelated('labels', label.id)
+    setFilters((f) => ({ ...f, labelIds: without(f.labelIds, label.id) }))
+  }
+
+  async function handleDeleteMember(member: Member) {
+    const result = await deleteMember(member.id)
+    if (result.error) {
+      showError(`Couldn't remove ${member.name} — ${result.error}`)
+      return
+    }
+    stripRelated('assignees', member.id)
+    setFilters((f) => ({ ...f, memberIds: without(f.memberIds, member.id) }))
   }
 
   const stats = useMemo<BoardStats>(
@@ -143,6 +150,8 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
             filters={filters}
             onChange={setFilters}
             labels={labels}
+            members={members}
+            onCreateMember={createMember}
             matchCount={visibleTasks.length}
             totalCount={tasks.length}
           />
@@ -167,12 +176,16 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
           key={selectedTask.id}
           task={selectedTask}
           allLabels={labels}
+          allMembers={members}
           onClose={closeTask}
           onSave={updateTask}
           onDelete={deleteTask}
           onSetLabels={setTaskLabels}
           onCreateLabel={createLabel}
           onDeleteLabel={handleDeleteLabel}
+          onSetAssignees={setTaskAssignees}
+          onCreateMember={createMember}
+          onDeleteMember={handleDeleteMember}
         />
       )}
       <Toast toast={toast} onDismiss={dismissToast} />
