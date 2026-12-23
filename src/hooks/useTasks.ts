@@ -10,33 +10,50 @@ export interface NewTaskInput {
   status: TaskStatus
 }
 
+export type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'priority' | 'due_date' | 'status'>>
+
+type Result = { error: string | null }
+
 export function useTasks(userId: string | null) {
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    if (!userId) return
-    setLoading(true)
-    setError(null)
-    const { data, error } = await supabase
-      .from('tasks')
-      .select('*')
-      .order('created_at', { ascending: false })
+  const fetchTasks = useCallback(
+    () => supabase.from('tasks').select('*').order('created_at', { ascending: false }),
+    [],
+  )
+
+  const applyResult = useCallback(({ data, error }: Awaited<ReturnType<typeof fetchTasks>>) => {
     if (error) {
       setError(error.message)
     } else {
       setTasks(data as Task[])
+      setError(null)
     }
     setLoading(false)
-  }, [userId])
+  }, [])
 
+  // Initial load; `loading` starts true so nothing is set synchronously here.
   useEffect(() => {
-    void load()
-  }, [load])
+    if (!userId) return
+    let stale = false
+    fetchTasks().then((result) => {
+      if (!stale) applyResult(result)
+    })
+    return () => {
+      stale = true
+    }
+  }, [userId, fetchTasks, applyResult])
+
+  const load = useCallback(async () => {
+    if (!userId) return
+    setLoading(true)
+    applyResult(await fetchTasks())
+  }, [userId, fetchTasks, applyResult])
 
   const createTask = useCallback(
-    async (input: NewTaskInput): Promise<{ error: string | null }> => {
+    async (input: NewTaskInput): Promise<Result> => {
       if (!userId) return { error: 'No session yet.' }
       const { data, error } = await supabase
         .from('tasks')
@@ -58,30 +75,52 @@ export function useTasks(userId: string | null) {
   )
 
   /**
-   * Moves a task to another column. The UI updates immediately; if Supabase
-   * rejects the change the previous status is restored and the error returned.
+   * Applies a partial update optimistically; restores the previous row and
+   * returns the error if Supabase rejects it.
    */
+  const updateTask = useCallback(async (taskId: string, patch: TaskPatch): Promise<Result> => {
+    let previous: Task | undefined
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t
+        previous = t
+        return { ...t, ...patch }
+      }),
+    )
+    const { error } = await supabase.from('tasks').update(patch).eq('id', taskId)
+    if (error) {
+      setTasks((prev) => prev.map((t) => (t.id === taskId && previous ? previous : t)))
+      return { error: error.message }
+    }
+    return { error: null }
+  }, [])
+
   const moveTask = useCallback(
-    async (taskId: string, status: TaskStatus): Promise<{ error: string | null }> => {
-      let previous: TaskStatus | undefined
-      setTasks((prev) =>
-        prev.map((t) => {
-          if (t.id !== taskId) return t
-          previous = t.status
-          return { ...t, status }
-        }),
-      )
-      const { error } = await supabase.from('tasks').update({ status }).eq('id', taskId)
-      if (error) {
-        setTasks((prev) =>
-          prev.map((t) => (t.id === taskId && previous ? { ...t, status: previous } : t)),
-        )
-        return { error: error.message }
-      }
-      return { error: null }
-    },
-    [],
+    (taskId: string, status: TaskStatus) => updateTask(taskId, { status }),
+    [updateTask],
   )
 
-  return { tasks, loading, error, reload: load, createTask, moveTask }
+  /** Removes the task optimistically; re-inserts it if the delete fails. */
+  const deleteTask = useCallback(async (taskId: string): Promise<Result> => {
+    let removed: Task | undefined
+    let index = -1
+    setTasks((prev) => {
+      index = prev.findIndex((t) => t.id === taskId)
+      removed = prev[index]
+      return prev.filter((t) => t.id !== taskId)
+    })
+    const { error } = await supabase.from('tasks').delete().eq('id', taskId)
+    if (error) {
+      setTasks((prev) => {
+        if (!removed) return prev
+        const next = [...prev]
+        next.splice(Math.max(index, 0), 0, removed)
+        return next
+      })
+      return { error: error.message }
+    }
+    return { error: null }
+  }, [])
+
+  return { tasks, loading, error, reload: load, createTask, updateTask, moveTask, deleteTask }
 }

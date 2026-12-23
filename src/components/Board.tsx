@@ -21,6 +21,7 @@ interface BoardProps {
   tasks: Task[]
   onAddTask: (status: TaskStatus) => void
   onMoveTask: (taskId: string, status: TaskStatus) => void
+  onOpenTask: (task: Task) => void
 }
 
 /** Prefer the column under the pointer; fall back to overlap for keyboard drags. */
@@ -29,13 +30,16 @@ const collisionDetection: CollisionDetection = (args) => {
   return within.length > 0 ? within : rectIntersection(args)
 }
 
-export function Board({ tasks, onAddTask, onMoveTask }: BoardProps) {
+export function Board({ tasks, onAddTask, onMoveTask, onOpenTask }: BoardProps) {
   const [activeTask, setActiveTask] = useState<Task | null>(null)
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
-    useSensor(KeyboardSensor),
+    // Space starts a keyboard drag; Enter is left free to open the task.
+    useSensor(KeyboardSensor, {
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] },
+    }),
   )
 
   function handleDragStart(event: DragStartEvent) {
@@ -65,6 +69,7 @@ export function Board({ tasks, onAddTask, onMoveTask }: BoardProps) {
             column={column}
             tasks={tasks.filter((t) => t.status === column.status)}
             onAddTask={onAddTask}
+            onOpenTask={onOpenTask}
           />
         ))}
       </main>

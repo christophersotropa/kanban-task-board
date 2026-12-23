@@ -6,9 +6,10 @@ interface ColumnProps {
   column: ColumnDef
   tasks: Task[]
   onAddTask: (status: TaskStatus) => void
+  onOpenTask: (task: Task) => void
 }
 
-export function Column({ column, tasks, onAddTask }: ColumnProps) {
+export function Column({ column, tasks, onAddTask, onOpenTask }: ColumnProps) {
   const { setNodeRef, isOver, active } = useDroppable({ id: column.status })
   const activeTask = active?.data.current?.task as Task | undefined
   const isValidTarget = Boolean(activeTask && activeTask.status !== column.status)
@@ -40,7 +41,7 @@ export function Column({ column, tasks, onAddTask }: ColumnProps) {
             </p>
           </div>
         ) : (
-          tasks.map((task) => <DraggableTaskCard key={task.id} task={task} />)
+          tasks.map((task) => <DraggableTaskCard key={task.id} task={task} onOpen={onOpenTask} />)
         )}
       </div>
       <button
