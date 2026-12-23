@@ -75,8 +75,8 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
     [createTask],
   )
 
-  async function handleMoveTask(taskId: string, status: TaskStatus) {
-    const result = await moveTask(taskId, status)
+  async function handleMoveTask(taskId: string, status: TaskStatus, position: number) {
+    const result = await moveTask(taskId, status, position)
     if (result.error) showError(`Couldn't move the task — ${result.error}`)
   }
 

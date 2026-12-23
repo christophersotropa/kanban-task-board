@@ -22,6 +22,8 @@ export interface Task {
   status: TaskStatus
   priority: TaskPriority
   due_date: string | null // ISO date (yyyy-mm-dd)
+  /** Sort key within a column; sparse so a reorder updates one row. */
+  position: number
   user_id: string
   created_at: string
   labels: Label[]

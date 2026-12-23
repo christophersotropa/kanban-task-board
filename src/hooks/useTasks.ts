@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { byPosition, positionAtEnd } from '../lib/position'
 import { supabase } from '../lib/supabase'
 import type { Task, TaskPriority, TaskStatus } from '../lib/types'
 
@@ -10,7 +11,9 @@ export interface NewTaskInput {
   status: TaskStatus
 }
 
-export type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'priority' | 'due_date' | 'status'>>
+export type TaskPatch = Partial<
+  Pick<Task, 'title' | 'description' | 'priority' | 'due_date' | 'status' | 'position'>
+>
 
 type Result = { error: string | null }
 
@@ -31,7 +34,12 @@ export function useTasks(userId: string | null) {
   const [error, setError] = useState<string | null>(null)
 
   const fetchTasks = useCallback(
-    () => supabase.from('tasks').select(TASK_SELECT).order('created_at', { ascending: false }),
+    () =>
+      supabase
+        .from('tasks')
+        .select(TASK_SELECT)
+        .order('position', { ascending: true })
+        .order('created_at', { ascending: true }),
     [],
   )
 
@@ -63,6 +71,7 @@ export function useTasks(userId: string | null) {
     applyResult(await fetchTasks())
   }, [userId, fetchTasks, applyResult])
 
+  // New tasks go to the bottom of their column, like Trello's "Add a card".
   const createTask = useCallback(
     async (input: NewTaskInput): Promise<Result> => {
       if (!userId) return { error: 'No session yet.' }
@@ -74,15 +83,16 @@ export function useTasks(userId: string | null) {
           priority: input.priority,
           due_date: input.due_date || null,
           status: input.status,
+          position: positionAtEnd(tasks, input.status),
           user_id: userId,
         })
         .select(TASK_SELECT)
         .single()
       if (error) return { error: error.message }
-      setTasks((prev) => [data as Task, ...prev])
+      setTasks((prev) => [...prev, data as Task].sort(byPosition))
       return { error: null }
     },
-    [userId],
+    [userId, tasks],
   )
 
   /**
@@ -92,22 +102,28 @@ export function useTasks(userId: string | null) {
   const updateTask = useCallback(async (taskId: string, patch: TaskPatch): Promise<Result> => {
     let previous: Task | undefined
     setTasks((prev) =>
-      prev.map((t) => {
-        if (t.id !== taskId) return t
-        previous = t
-        return { ...t, ...patch }
-      }),
+      prev
+        .map((t) => {
+          if (t.id !== taskId) return t
+          previous = t
+          return { ...t, ...patch }
+        })
+        .sort(byPosition),
     )
     const { error } = await supabase.from('tasks').update(patch).eq('id', taskId)
     if (error) {
-      setTasks((prev) => prev.map((t) => (t.id === taskId && previous ? previous : t)))
+      setTasks((prev) =>
+        prev.map((t) => (t.id === taskId && previous ? previous : t)).sort(byPosition),
+      )
       return { error: error.message }
     }
     return { error: null }
   }, [])
 
+  /** Drop handler: new column and/or new slot in one update. */
   const moveTask = useCallback(
-    (taskId: string, status: TaskStatus) => updateTask(taskId, { status }),
+    (taskId: string, status: TaskStatus, position: number) =>
+      updateTask(taskId, { status, position }),
     [updateTask],
   )
 

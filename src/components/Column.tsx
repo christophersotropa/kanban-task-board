@@ -1,7 +1,8 @@
 import { useDroppable } from '@dnd-kit/core'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { ColumnDef, Task, TaskStatus } from '../lib/types'
 import { QuickAdd } from './QuickAdd'
-import { DraggableTaskCard } from './TaskCard'
+import { SortableTaskCard } from './TaskCard'
 
 interface ColumnProps {
   column: ColumnDef
@@ -13,10 +14,13 @@ interface ColumnProps {
 }
 
 export function Column({ column, tasks, onQuickAdd, onOpenTask, filtered }: ColumnProps) {
-  const { setNodeRef, isOver, active } = useDroppable({ id: column.status })
-  const activeTask = active?.data.current?.task as Task | undefined
-  const isValidTarget = Boolean(activeTask && activeTask.status !== column.status)
-  const highlighted = isOver && isValidTarget
+  const { setNodeRef, isOver, active } = useDroppable({
+    id: column.status,
+    data: { type: 'column', status: column.status },
+  })
+  const dragging = Boolean(active)
+  const highlighted = dragging && (isOver || tasks.some((t) => t.id === active?.id))
+  const ids = tasks.map((t) => t.id)
 
   return (
     <section
@@ -33,19 +37,21 @@ export function Column({ column, tasks, onQuickAdd, onOpenTask, filtered }: Colu
         </span>
       </header>
       <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-1">
-        {tasks.length === 0 ? (
-          <div
-            className={`flex items-center justify-center rounded-lg border border-dashed py-5 transition-colors ${
-              highlighted ? 'border-brand-500/50' : 'border-edge'
-            }`}
-          >
-            <p className={`text-xs ${highlighted ? 'text-brand-600' : 'text-ink-400'}`}>
-              {highlighted ? 'Drop here' : filtered ? 'No matches' : 'No tasks yet'}
-            </p>
-          </div>
-        ) : (
-          tasks.map((task) => <DraggableTaskCard key={task.id} task={task} onOpen={onOpenTask} />)
-        )}
+        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+          {tasks.length === 0 ? (
+            <div
+              className={`flex items-center justify-center rounded-lg border border-dashed py-5 transition-colors ${
+                highlighted ? 'border-brand-500/50' : 'border-edge'
+              }`}
+            >
+              <p className={`text-xs ${highlighted ? 'text-brand-600' : 'text-ink-400'}`}>
+                {dragging ? 'Drop here' : filtered ? 'No matches' : 'No tasks yet'}
+              </p>
+            </div>
+          ) : (
+            tasks.map((task) => <SortableTaskCard key={task.id} task={task} onOpen={onOpenTask} />)
+          )}
+        </SortableContext>
       </div>
       <QuickAdd onAdd={(title) => onQuickAdd(column.status, title)} />
     </section>
