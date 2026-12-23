@@ -1,4 +1,4 @@
-import { COLUMNS } from '../lib/types'
+import { DEFAULT_COLUMNS } from '../lib/types'
 import { Spinner } from './NewTaskDialog'
 
 /** Skeleton board shown while the guest session or tasks are loading. */
@@ -9,13 +9,13 @@ export function BoardSkeleton() {
       aria-busy
       aria-label="Loading board"
     >
-      {COLUMNS.map((column, i) => (
+      {DEFAULT_COLUMNS.map((column, i) => (
         <section
-          key={column.status}
+          key={column.title}
           className="flex w-[82vw] shrink-0 flex-col rounded-xl bg-column ring-1 ring-ink-900/[0.04] sm:w-72"
         >
           <header className="flex items-center gap-2 px-3 pt-3 pb-2">
-            <span className="size-2 rounded-full" style={{ backgroundColor: column.accent }} />
+            <span className="size-2 rounded-full" style={{ backgroundColor: column.color }} />
             <h2 className="text-[13px] font-semibold text-ink-700">{column.title}</h2>
           </header>
           <div className="flex flex-col gap-2 px-2 pb-2">

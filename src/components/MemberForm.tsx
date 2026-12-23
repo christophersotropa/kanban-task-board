@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { SWATCH_COLORS, type Member } from '../lib/types'
 import { ColorSwatches } from './ColorSwatches'
 import { Spinner } from './NewTaskDialog'
@@ -16,9 +16,8 @@ export function MemberForm({ onCreate, onCreated, onCancel }: MemberFormProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    if (!name.trim()) return
+  async function handleSubmit() {
+    if (!name.trim() || busy) return
     setBusy(true)
     setError(null)
     const result = await onCreate(name, color)
@@ -32,18 +31,26 @@ export function MemberForm({ onCreate, onCreated, onCancel }: MemberFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-lg border border-edge bg-canvas p-2.5">
+    // Not a <form>: this can render inside the task detail form, and forms can't nest.
+    <div className="rounded-lg border border-edge bg-canvas p-2.5">
       <div className="flex gap-2">
         <input
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void handleSubmit()
+            }
+          }}
           maxLength={60}
           placeholder="Member name"
           className="min-w-0 flex-1 rounded-md border border-edge bg-canvas px-2 py-1 text-xs text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
         />
         <button
-          type="submit"
+          type="button"
+          onClick={() => void handleSubmit()}
           disabled={busy || !name.trim()}
           className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
         >
@@ -62,6 +69,6 @@ export function MemberForm({ onCreate, onCreated, onCancel }: MemberFormProps) {
         <ColorSwatches value={color} onChange={setColor} label="Avatar color" />
       </div>
       {error && <p className="mt-2 text-[11px] text-rose-600 dark:text-rose-400">{error}</p>}
-    </form>
+    </div>
   )
 }

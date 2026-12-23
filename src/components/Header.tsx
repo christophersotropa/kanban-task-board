@@ -32,19 +32,7 @@ export function Header({ stats, theme, onToggleTheme, onNewTask }: HeaderProps) 
   const pct = stats.total === 0 ? 0 : Math.round((stats.done / stats.total) * 100)
   return (
     <header className="flex items-center gap-3 border-b border-edge bg-canvas px-4 py-3 sm:px-5">
-      <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-600">
-        <svg viewBox="0 0 32 32" className="size-4">
-          <rect x="6" y="7" width="5.5" height="18" rx="1.75" fill="#fff" opacity="0.95" />
-          <rect x="13.25" y="7" width="5.5" height="12" rx="1.75" fill="#fff" opacity="0.7" />
-          <rect x="20.5" y="7" width="5.5" height="7" rx="1.75" fill="#fff" opacity="0.45" />
-        </svg>
-      </div>
-      <div className="min-w-0">
-        <h1 className="text-sm font-semibold tracking-tight text-ink-900">Flow</h1>
-        <p className="truncate text-[11px] text-ink-500">Your personal task board</p>
-      </div>
-
-      <div className="ml-2 hidden items-center gap-4 border-l border-edge pl-4 sm:flex">
+      <div className="hidden items-center gap-4 sm:flex">
         <Stat value={stats.total} label="tasks" />
         <Stat value={stats.done} label="done" tone="success" />
         <Stat value={stats.overdue} label="overdue" tone="danger" />

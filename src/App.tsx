@@ -1,20 +1,23 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Board } from './components/Board'
+import { Celebration } from './components/Celebration'
 import { BoardSkeleton, ErrorState, SetupState } from './components/BoardStates'
 import { Header, type BoardStats } from './components/Header'
 import { NewTaskDialog } from './components/NewTaskDialog'
 import { TaskDetailPanel } from './components/TaskDetailPanel'
 import { Toast, type ToastMessage } from './components/Toast'
 import { Toolbar } from './components/Toolbar'
+import { useColumns, type ColumnPatch } from './hooks/useColumns'
 import { useGuestSession } from './hooks/useGuestSession'
 import { useLabels } from './hooks/useLabels'
 import { useMembers } from './hooks/useMembers'
-import { useTasks } from './hooks/useTasks'
+import { useTasks, type TaskPatch } from './hooks/useTasks'
 import { useTheme, type Theme } from './hooks/useTheme'
 import { EMPTY_FILTERS, hasActiveFilters, matchesFilters, without, type Filters } from './lib/filters'
 import { dueUrgency } from './lib/format'
+import { positionAtEnd } from './lib/position'
 import { isSupabaseConfigured } from './lib/supabase'
-import type { Label, Member, Task, TaskStatus } from './lib/types'
+import type { BoardColumn, Label, Member, Task } from './lib/types'
 
 const NO_STATS: BoardStats = { total: 0, done: 0, overdue: 0 }
 
@@ -49,35 +52,79 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
     setTaskLabels,
     setTaskAssignees,
     stripRelated,
+    dropColumnTasks,
     adjustCommentCount,
     deleteTask,
   } = useTasks(session.userId)
+  const board = useColumns(session.userId)
+  const { columns } = board
   const { labels, createLabel, deleteLabel } = useLabels(session.userId)
   const { members, createMember, deleteMember } = useMembers(session.userId)
 
-  const [dialog, setDialog] = useState<{ open: boolean; status: TaskStatus }>({
-    open: false,
-    status: 'todo',
-  })
+  const [dialogOpen, setDialogOpen] = useState(false)
+  // Which card is mid-celebration; `key` restarts the burst if it repeats.
+  const [celebration, setCelebration] = useState<{ taskId: string; key: number } | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
   const [toast, setToast] = useState<ToastMessage | null>(null)
 
-  const openDialog = (status: TaskStatus = 'todo') => setDialog({ open: true, status })
-  const closeDialog = () => setDialog((d) => ({ ...d, open: false }))
+  const closeDialog = () => setDialogOpen(false)
+  const endCelebration = useCallback(() => setCelebration(null), [])
   const openTask = useCallback((task: Task) => setSelectedId(task.id), [])
   const closeTask = useCallback(() => setSelectedId(null), [])
   const dismissToast = useCallback(() => setToast(null), [])
   const showError = (text: string) => setToast({ id: Date.now(), text })
 
+  const doneColumnIds = useMemo(
+    () => new Set(columns.filter((c) => c.is_done).map((c) => c.id)),
+    [columns],
+  )
+
   const quickAdd = useCallback(
-    (status: TaskStatus, title: string) => createTask({ title, priority: 'normal', status }),
+    (columnId: string, title: string) =>
+      createTask({ title, priority: 'normal', column_id: columnId }),
     [createTask],
   )
 
-  async function handleMoveTask(taskId: string, status: TaskStatus, position: number) {
-    const result = await moveTask(taskId, status, position)
+  /** A small burst around the card when it enters a done column from elsewhere. */
+  function celebrateIfCompleted(taskId: string, toColumnId: string) {
+    const task = tasks.find((t) => t.id === taskId)
+    if (task && !doneColumnIds.has(task.column_id) && doneColumnIds.has(toColumnId)) {
+      setCelebration({ taskId, key: Date.now() })
+    }
+  }
+
+  async function handleMoveTask(taskId: string, columnId: string, position: number) {
+    celebrateIfCompleted(taskId, columnId)
+    const result = await moveTask(taskId, columnId, position)
     if (result.error) showError(`Couldn't move the task — ${result.error}`)
+  }
+
+  /** Saves from the detail panel; a column change lands at the bottom of the new column. */
+  function handleSaveTask(taskId: string, patch: TaskPatch) {
+    if (patch.column_id === undefined) return updateTask(taskId, patch)
+    celebrateIfCompleted(taskId, patch.column_id)
+    const position = positionAtEnd(tasks.filter((t) => t.column_id === patch.column_id))
+    return updateTask(taskId, { ...patch, position })
+  }
+
+  async function handleTrashTask(taskId: string) {
+    const result = await deleteTask(taskId)
+    if (result.error) showError(`Couldn't delete the task — ${result.error}`)
+  }
+
+  async function handleUpdateColumn(columnId: string, patch: ColumnPatch) {
+    const result = await board.updateColumn(columnId, patch)
+    if (result.error) showError(`Couldn't update the column — ${result.error}`)
+  }
+
+  async function handleDeleteColumn(column: BoardColumn) {
+    const result = await board.deleteColumn(column.id)
+    if (result.error) {
+      showError(`Couldn't delete ${column.title} — ${result.error}`)
+      return
+    }
+    dropColumnTasks(column.id)
   }
 
   async function handleDeleteLabel(label: Label) {
@@ -103,12 +150,13 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
   const stats = useMemo<BoardStats>(
     () => ({
       total: tasks.length,
-      done: tasks.filter((t) => t.status === 'done').length,
+      done: tasks.filter((t) => doneColumnIds.has(t.column_id)).length,
       overdue: tasks.filter(
-        (t) => t.status !== 'done' && t.due_date && dueUrgency(t.due_date) === 'overdue',
+        (t) =>
+          !doneColumnIds.has(t.column_id) && t.due_date && dueUrgency(t.due_date) === 'overdue',
       ).length,
     }),
-    [tasks],
+    [tasks, doneColumnIds],
   )
 
   const filtered = hasActiveFilters(filters)
@@ -117,7 +165,8 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
     [tasks, filters, filtered],
   )
 
-  const ready = session.status === 'ready' && !loading && !error
+  const loadError = error ?? board.error
+  const ready = session.status === 'ready' && !loading && !board.loading && !loadError
   // Derived from the list so the panel always reflects the latest saved state.
   const selectedTask = tasks.find((t) => t.id === selectedId) ?? null
 
@@ -127,7 +176,7 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
         stats={stats}
         theme={theme}
         onToggleTheme={onToggleTheme}
-        onNewTask={ready ? () => openDialog() : undefined}
+        onNewTask={ready && columns.length > 0 ? () => setDialogOpen(true) : undefined}
       />
 
       {session.status === 'error' ? (
@@ -136,13 +185,13 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
           message={session.error}
           onRetry={() => window.location.reload()}
         />
-      ) : session.status === 'loading' || (loading && tasks.length === 0) ? (
+      ) : session.status === 'loading' || board.loading || (loading && tasks.length === 0) ? (
         <BoardSkeleton />
-      ) : error ? (
+      ) : loadError ? (
         <ErrorState
           title="Couldn't load your board"
-          message={error}
-          onRetry={() => void reload()}
+          message={loadError}
+          onRetry={() => (board.error ? window.location.reload() : void reload())}
           retrying={loading}
         />
       ) : (
@@ -157,18 +206,24 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
             totalCount={tasks.length}
           />
           <Board
+            columns={columns}
             tasks={visibleTasks}
             onQuickAdd={quickAdd}
             onMoveTask={handleMoveTask}
+            onDeleteTask={handleTrashTask}
             onOpenTask={openTask}
+            onAddColumn={board.createColumn}
+            onMoveColumn={(columnId, position) => void handleUpdateColumn(columnId, { position })}
+            onUpdateColumn={handleUpdateColumn}
+            onDeleteColumn={handleDeleteColumn}
             filtered={filtered}
           />
         </>
       )}
 
       <NewTaskDialog
-        open={dialog.open}
-        initialStatus={dialog.status}
+        open={dialogOpen}
+        columns={columns}
         onClose={closeDialog}
         onCreate={createTask}
       />
@@ -177,10 +232,11 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
           key={selectedTask.id}
           task={selectedTask}
           userId={session.userId}
+          columns={columns}
           allLabels={labels}
           allMembers={members}
           onClose={closeTask}
-          onSave={updateTask}
+          onSave={handleSaveTask}
           onDelete={deleteTask}
           onSetLabels={setTaskLabels}
           onCreateLabel={createLabel}
@@ -190,6 +246,9 @@ function ConnectedApp({ theme, onToggleTheme }: ConnectedAppProps) {
           onDeleteMember={handleDeleteMember}
           onCommentCountChange={adjustCommentCount}
         />
+      )}
+      {celebration && (
+        <Celebration key={celebration.key} taskId={celebration.taskId} onDone={endCelebration} />
       )}
       <Toast toast={toast} onDismiss={dismissToast} />
     </div>

@@ -1,14 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { TaskPatch } from '../hooks/useTasks'
 import { useTaskTimeline } from '../hooks/useTaskTimeline'
-import {
-  COLUMNS,
-  type Label,
-  type Member,
-  type Task,
-  type TaskPriority,
-  type TaskStatus,
-} from '../lib/types'
+import type { BoardColumn, Label, Member, Task, TaskPriority } from '../lib/types'
 import { ActivityTimeline } from './ActivityTimeline'
 import { PRIORITIES, fieldClass, labelClass } from './fields'
 import { LabelPicker } from './LabelPicker'
@@ -22,6 +15,7 @@ interface TaskDetailPanelProps {
   /** Render with `key={task.id}` so the draft resets when another task opens. */
   task: Task
   userId: string | null
+  columns: BoardColumn[]
   allLabels: Label[]
   allMembers: Member[]
   onClose: () => void
@@ -43,7 +37,7 @@ interface Draft {
   description: string
   priority: TaskPriority
   due_date: string
-  status: TaskStatus
+  column_id: string
 }
 
 function toDraft(task: Task): Draft {
@@ -52,7 +46,7 @@ function toDraft(task: Task): Draft {
     description: task.description ?? '',
     priority: task.priority,
     due_date: task.due_date ?? '',
-    status: task.status,
+    column_id: task.column_id,
   }
 }
 
@@ -65,7 +59,7 @@ function diff(task: Task, draft: Draft): TaskPatch {
   if (description !== task.description) patch.description = description
   if (draft.priority !== task.priority) patch.priority = draft.priority
   if (due_date !== task.due_date) patch.due_date = due_date
-  if (draft.status !== task.status) patch.status = draft.status
+  if (draft.column_id !== task.column_id) patch.column_id = draft.column_id
   return patch
 }
 
@@ -75,6 +69,7 @@ const FORM_ID = 'task-detail-form'
 export function TaskDetailPanel({
   task,
   userId,
+  columns,
   allLabels,
   allMembers,
   onClose,
@@ -266,12 +261,12 @@ export function TaskDetailPanel({
               </label>
               <select
                 id="detail-status"
-                value={draft.status}
-                onChange={(e) => set('status', e.target.value as TaskStatus)}
+                value={draft.column_id}
+                onChange={(e) => set('column_id', e.target.value)}
                 className={fieldClass}
               >
-                {COLUMNS.map((c) => (
-                  <option key={c.status} value={c.status}>
+                {columns.map((c) => (
+                  <option key={c.id} value={c.id}>
                     {c.title}
                   </option>
                 ))}

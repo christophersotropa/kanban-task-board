@@ -1,10 +1,16 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { TimelineItem } from '../hooks/useTaskTimeline'
 import { formatDueDate, timeAgo } from '../lib/format'
-import { COLUMNS, type ActivityEvent } from '../lib/types'
+import type { ActivityEvent } from '../lib/types'
 import { Spinner } from './NewTaskDialog'
 
-const STATUS_TITLE = Object.fromEntries(COLUMNS.map((c) => [c.status, c.title]))
+// New events store column titles; rows logged before custom columns store these keys.
+const STATUS_TITLE: Record<string, string> = {
+  todo: 'To Do',
+  in_progress: 'In Progress',
+  in_review: 'In Review',
+  done: 'Done',
+}
 const PRIORITY_TITLE: Record<string, string> = { low: 'Low', normal: 'Normal', high: 'High' }
 
 function Swatch({ color }: { color?: string | null }) {
@@ -21,8 +27,8 @@ function describe(event: ActivityEvent) {
     case 'status_changed':
       return (
         <>
-          Moved from <b>{STATUS_TITLE[data.from ?? ''] ?? data.from}</b> →{' '}
-          <b>{STATUS_TITLE[data.to ?? ''] ?? data.to}</b>
+          Moved from <b>{STATUS_TITLE[data.from ?? ''] ?? data.from ?? 'a deleted column'}</b> →{' '}
+          <b>{STATUS_TITLE[data.to ?? ''] ?? data.to ?? 'a deleted column'}</b>
         </>
       )
     case 'title_changed':

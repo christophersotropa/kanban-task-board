@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { byPosition, positionAtEnd } from '../lib/position'
 import { supabase } from '../lib/supabase'
-import type { Task, TaskPriority, TaskStatus } from '../lib/types'
+import type { Task, TaskPriority } from '../lib/types'
 
 export interface NewTaskInput {
   title: string
   description?: string
   priority: TaskPriority
   due_date?: string | null
-  status: TaskStatus
+  column_id: string
 }
 
 export type TaskPatch = Partial<
-  Pick<Task, 'title' | 'description' | 'priority' | 'due_date' | 'status' | 'position'>
+  Pick<Task, 'title' | 'description' | 'priority' | 'due_date' | 'column_id' | 'position'>
 >
 
 type Result = { error: string | null }
@@ -82,8 +82,8 @@ export function useTasks(userId: string | null) {
           description: input.description?.trim() || null,
           priority: input.priority,
           due_date: input.due_date || null,
-          status: input.status,
-          position: positionAtEnd(tasks, input.status),
+          column_id: input.column_id,
+          position: positionAtEnd(tasks.filter((t) => t.column_id === input.column_id)),
           user_id: userId,
         })
         .select(TASK_SELECT)
@@ -122,8 +122,8 @@ export function useTasks(userId: string | null) {
 
   /** Drop handler: new column and/or new slot in one update. */
   const moveTask = useCallback(
-    (taskId: string, status: TaskStatus, position: number) =>
-      updateTask(taskId, { status, position }),
+    (taskId: string, columnId: string, position: number) =>
+      updateTask(taskId, { column_id: columnId, position }),
     [updateTask],
   )
 
@@ -136,15 +136,11 @@ export function useTasks(userId: string | null) {
     async <K extends RelationKey>(taskId: string, key: K, items: Task[K]): Promise<Result> => {
       if (!userId) return { error: 'No session yet.' }
       const { table, fk } = RELATIONS[key]
-      let previous: Task[K] | undefined
-      setTasks((prev) =>
-        prev.map((t) => {
-          if (t.id !== taskId) return t
-          previous = t[key]
-          return { ...t, [key]: items }
-        }),
-      )
-      const before = new Set((previous ?? []).map((i) => i.id))
+      // Read from the rendered list, not from inside the state updater: React
+      // may run updaters later, which used to leave the diff below empty.
+      const previous: Task[K] = tasks.find((t) => t.id === taskId)?.[key] ?? []
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, [key]: items } : t)))
+      const before = new Set(previous.map((i) => i.id))
       const after = new Set(items.map((i) => i.id))
       const removed = [...before].filter((id) => !after.has(id))
       const added = [...after].filter((id) => !before.has(id))
@@ -164,13 +160,13 @@ export function useTasks(userId: string | null) {
       const failure = deleteError ?? insertError
       if (failure) {
         setTasks((prev) =>
-          prev.map((t) => (t.id === taskId && previous ? { ...t, [key]: previous } : t)),
+          prev.map((t) => (t.id === taskId ? { ...t, [key]: previous } : t)),
         )
         return { error: failure.message }
       }
       return { error: null }
     },
-    [userId],
+    [userId, tasks],
   )
 
   const setTaskLabels = useCallback(
@@ -189,6 +185,11 @@ export function useTasks(userId: string | null) {
         t[key].some((i) => i.id === id) ? { ...t, [key]: t[key].filter((i) => i.id !== id) } : t,
       ),
     )
+  }, [])
+
+  /** Local-only: forget the tasks of a deleted column (the DB cascades). */
+  const dropColumnTasks = useCallback((columnId: string) => {
+    setTasks((prev) => prev.filter((t) => t.column_id !== columnId))
   }, [])
 
   /** Local-only: keep the card's comment badge in step with the timeline. */
@@ -235,6 +236,7 @@ export function useTasks(userId: string | null) {
     setTaskLabels,
     setTaskAssignees,
     stripRelated,
+    dropColumnTasks,
     adjustCommentCount,
     deleteTask,
   }

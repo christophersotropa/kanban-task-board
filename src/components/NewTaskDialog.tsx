@@ -1,22 +1,31 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { NewTaskInput } from '../hooks/useTasks'
-import { COLUMNS, type TaskPriority, type TaskStatus } from '../lib/types'
+import type { BoardColumn, TaskPriority } from '../lib/types'
 import { PRIORITIES, fieldClass, labelClass } from './fields'
 
 interface NewTaskDialogProps {
   open: boolean
-  initialStatus: TaskStatus
+  columns: BoardColumn[]
+  /** Column preselected when the dialog opens; defaults to the first. */
+  initialColumnId?: string
   onClose: () => void
   onCreate: (input: NewTaskInput) => Promise<{ error: string | null }>
 }
 
-export function NewTaskDialog({ open, initialStatus, onClose, onCreate }: NewTaskDialogProps) {
+export function NewTaskDialog({
+  open,
+  columns,
+  initialColumnId,
+  onClose,
+  onCreate,
+}: NewTaskDialogProps) {
+  const fallbackColumnId = initialColumnId ?? columns[0]?.id ?? ''
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [priority, setPriority] = useState<TaskPriority>('normal')
   const [dueDate, setDueDate] = useState('')
-  const [status, setStatus] = useState<TaskStatus>(initialStatus)
+  const [columnId, setColumnId] = useState(fallbackColumnId)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -28,13 +37,13 @@ export function NewTaskDialog({ open, initialStatus, onClose, onCreate }: NewTas
       setDescription('')
       setPriority('normal')
       setDueDate('')
-      setStatus(initialStatus)
+      setColumnId(fallbackColumnId)
       setError(null)
       dialog.showModal()
     } else if (!open && dialog.open) {
       dialog.close()
     }
-  }, [open, initialStatus])
+  }, [open, fallbackColumnId])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -44,7 +53,13 @@ export function NewTaskDialog({ open, initialStatus, onClose, onCreate }: NewTas
     }
     setSubmitting(true)
     setError(null)
-    const result = await onCreate({ title, description, priority, due_date: dueDate || null, status })
+    const result = await onCreate({
+      title,
+      description,
+      priority,
+      due_date: dueDate || null,
+      column_id: columnId,
+    })
     setSubmitting(false)
     if (result.error) {
       setError(result.error)
@@ -148,12 +163,12 @@ export function NewTaskDialog({ open, initialStatus, onClose, onCreate }: NewTas
               </label>
               <select
                 id="task-status"
-                value={status}
-                onChange={(e) => setStatus(e.target.value as TaskStatus)}
+                value={columnId}
+                onChange={(e) => setColumnId(e.target.value)}
                 className={fieldClass}
               >
-                {COLUMNS.map((c) => (
-                  <option key={c.status} value={c.status}>
+                {columns.map((c) => (
+                  <option key={c.id} value={c.id}>
                     {c.title}
                   </option>
                 ))}

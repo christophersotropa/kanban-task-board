@@ -1,5 +1,3 @@
-export type TaskStatus = 'todo' | 'in_progress' | 'in_review' | 'done'
-
 export type TaskPriority = 'low' | 'normal' | 'high'
 
 export interface Label {
@@ -19,7 +17,8 @@ export interface Task {
   id: string
   title: string
   description: string | null
-  status: TaskStatus
+  /** The board column this task sits in. */
+  column_id: string
   priority: TaskPriority
   due_date: string | null // ISO date (yyyy-mm-dd)
   /** Sort key within a column; sparse so a reorder updates one row. */
@@ -63,18 +62,24 @@ export function commentCount(task: Task): number {
   return task.comments?.[0]?.count ?? 0
 }
 
-export interface ColumnDef {
-  status: TaskStatus
+/** A user-defined board column. */
+export interface BoardColumn {
+  id: string
   title: string
-  /** CSS color used for the column's accent dot and highlights. */
-  accent: string
+  /** #rrggbb accent dot. */
+  color: string
+  /** Sort key across the board; sparse like task positions. */
+  position: number
+  /** Tasks in this column count as completed. */
+  is_done: boolean
 }
 
-export const COLUMNS: ColumnDef[] = [
-  { status: 'todo', title: 'To Do', accent: 'var(--color-status-todo)' },
-  { status: 'in_progress', title: 'In Progress', accent: 'var(--color-status-progress)' },
-  { status: 'in_review', title: 'In Review', accent: 'var(--color-status-review)' },
-  { status: 'done', title: 'Done', accent: 'var(--color-status-done)' },
+/** Seeded for a brand-new guest so the board is never empty. */
+export const DEFAULT_COLUMNS: Omit<BoardColumn, 'id'>[] = [
+  { title: 'To Do', color: '#94a3b8', position: 1000, is_done: false },
+  { title: 'In Progress', color: '#3b82f6', position: 2000, is_done: false },
+  { title: 'In Review', color: '#f59e0b', position: 3000, is_done: false },
+  { title: 'Done', color: '#10b981', position: 4000, is_done: true },
 ]
 
 /** Preset swatches offered when creating a label or a team member. */
