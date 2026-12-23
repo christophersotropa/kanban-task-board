@@ -22,6 +22,7 @@ interface BoardProps {
   onAddTask: (status: TaskStatus) => void
   onMoveTask: (taskId: string, status: TaskStatus) => void
   onOpenTask: (task: Task) => void
+  filtered?: boolean
 }
 
 /** Prefer the column under the pointer; fall back to overlap for keyboard drags. */
@@ -30,7 +31,7 @@ const collisionDetection: CollisionDetection = (args) => {
   return within.length > 0 ? within : rectIntersection(args)
 }
 
-export function Board({ tasks, onAddTask, onMoveTask, onOpenTask }: BoardProps) {
+export function Board({ tasks, onAddTask, onMoveTask, onOpenTask, filtered }: BoardProps) {
   const [activeTask, setActiveTask] = useState<Task | null>(null)
 
   const sensors = useSensors(
@@ -70,6 +71,7 @@ export function Board({ tasks, onAddTask, onMoveTask, onOpenTask }: BoardProps) 
             tasks={tasks.filter((t) => t.status === column.status)}
             onAddTask={onAddTask}
             onOpenTask={onOpenTask}
+            filtered={filtered}
           />
         ))}
       </main>

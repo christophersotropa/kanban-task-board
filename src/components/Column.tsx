@@ -7,9 +7,11 @@ interface ColumnProps {
   tasks: Task[]
   onAddTask: (status: TaskStatus) => void
   onOpenTask: (task: Task) => void
+  /** True when filters hide tasks, so the empty state can say so. */
+  filtered?: boolean
 }
 
-export function Column({ column, tasks, onAddTask, onOpenTask }: ColumnProps) {
+export function Column({ column, tasks, onAddTask, onOpenTask, filtered }: ColumnProps) {
   const { setNodeRef, isOver, active } = useDroppable({ id: column.status })
   const activeTask = active?.data.current?.task as Task | undefined
   const isValidTarget = Boolean(activeTask && activeTask.status !== column.status)
@@ -37,7 +39,7 @@ export function Column({ column, tasks, onAddTask, onOpenTask }: ColumnProps) {
             }`}
           >
             <p className={`text-xs ${highlighted ? 'text-brand-600' : 'text-ink-400'}`}>
-              {highlighted ? 'Drop here' : 'No tasks yet'}
+              {highlighted ? 'Drop here' : filtered ? 'No matches' : 'No tasks yet'}
             </p>
           </div>
         ) : (

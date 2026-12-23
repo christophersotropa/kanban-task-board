@@ -1,25 +1,60 @@
+export interface BoardStats {
+  total: number
+  done: number
+  overdue: number
+}
+
 interface HeaderProps {
-  totalTasks: number
-  doneTasks: number
+  stats: BoardStats
   onNewTask?: () => void
 }
 
-export function Header({ totalTasks, doneTasks, onNewTask }: HeaderProps) {
+function Stat({ value, label, tone }: { value: number; label: string; tone?: 'danger' | 'success' }) {
+  const color =
+    tone === 'danger' && value > 0
+      ? 'text-rose-600'
+      : tone === 'success' && value > 0
+        ? 'text-emerald-600'
+        : 'text-ink-900'
   return (
-    <header className="flex items-center gap-3 border-b border-edge bg-canvas px-5 py-3">
-      <div className="flex size-7 items-center justify-center rounded-lg bg-brand-600">
+    <div className="flex items-baseline gap-1">
+      <span className={`text-sm font-semibold tabular-nums ${color}`}>{value}</span>
+      <span className="text-[11px] text-ink-500">{label}</span>
+    </div>
+  )
+}
+
+export function Header({ stats, onNewTask }: HeaderProps) {
+  const pct = stats.total === 0 ? 0 : Math.round((stats.done / stats.total) * 100)
+  return (
+    <header className="flex items-center gap-3 border-b border-edge bg-canvas px-4 py-3 sm:px-5">
+      <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-600">
         <svg viewBox="0 0 32 32" className="size-4">
           <rect x="6" y="7" width="5.5" height="18" rx="1.75" fill="#fff" opacity="0.95" />
           <rect x="13.25" y="7" width="5.5" height="12" rx="1.75" fill="#fff" opacity="0.7" />
           <rect x="20.5" y="7" width="5.5" height="7" rx="1.75" fill="#fff" opacity="0.45" />
         </svg>
       </div>
-      <div>
+      <div className="min-w-0">
         <h1 className="text-sm font-semibold tracking-tight text-ink-900">Flow</h1>
-        <p className="text-[11px] text-ink-500">
-          {doneTasks} of {totalTasks} tasks done
-        </p>
+        <p className="truncate text-[11px] text-ink-500">Your personal task board</p>
       </div>
+
+      <div className="ml-2 hidden items-center gap-4 border-l border-edge pl-4 sm:flex">
+        <Stat value={stats.total} label="tasks" />
+        <Stat value={stats.done} label="done" tone="success" />
+        <Stat value={stats.overdue} label="overdue" tone="danger" />
+        <div className="flex items-center gap-2">
+          <div className="h-1.5 w-20 overflow-hidden rounded-full bg-zinc-200">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <span className="text-[11px] tabular-nums text-ink-500">{pct}%</span>
+        </div>
+      </div>
+
       <button
         type="button"
         onClick={onNewTask}

@@ -2,6 +2,12 @@ export type TaskStatus = 'todo' | 'in_progress' | 'in_review' | 'done'
 
 export type TaskPriority = 'low' | 'normal' | 'high'
 
+export interface Label {
+  id: string
+  name: string
+  color: string // #rrggbb
+}
+
 export interface Task {
   id: string
   title: string
@@ -11,6 +17,7 @@ export interface Task {
   due_date: string | null // ISO date (yyyy-mm-dd)
   user_id: string
   created_at: string
+  labels: Label[]
 }
 
 export interface ColumnDef {
@@ -26,3 +33,15 @@ export const COLUMNS: ColumnDef[] = [
   { status: 'in_review', title: 'In Review', accent: 'var(--color-status-review)' },
   { status: 'done', title: 'Done', accent: 'var(--color-status-done)' },
 ]
+
+/** Preset swatches offered when creating a label. */
+export const LABEL_COLORS = [
+  '#ef4444', // red
+  '#f97316', // orange
+  '#eab308', // yellow
+  '#22c55e', // green
+  '#14b8a6', // teal
+  '#3b82f6', // blue
+  '#8b5cf6', // violet
+  '#ec4899', // pink
+] as const
