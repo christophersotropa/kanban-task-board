@@ -1,0 +1,77 @@
+import type { Task } from './types'
+
+/**
+ * Placeholder data for Build 1 only — replaced by Supabase in Build 2.
+ */
+export const MOCK_TASKS: Task[] = [
+  {
+    id: '1',
+    title: 'Design the onboarding flow',
+    description: 'Sketch the first-run experience for new guest users.',
+    status: 'todo',
+    priority: 'high',
+    due_date: '2026-12-29',
+    user_id: 'mock',
+    created_at: '2026-12-20T10:00:00Z',
+  },
+  {
+    id: '2',
+    title: 'Write release notes for v0.4',
+    description: null,
+    status: 'todo',
+    priority: 'low',
+    due_date: null,
+    user_id: 'mock',
+    created_at: '2026-12-21T09:30:00Z',
+  },
+  {
+    id: '3',
+    title: 'Fix drag preview flicker on Safari',
+    description: 'The card ghost jitters when dropped between columns.',
+    status: 'in_progress',
+    priority: 'high',
+    due_date: '2026-12-24',
+    user_id: 'mock',
+    created_at: '2026-12-19T14:12:00Z',
+  },
+  {
+    id: '4',
+    title: 'Refactor board state into a reducer',
+    description: null,
+    status: 'in_progress',
+    priority: 'normal',
+    due_date: null,
+    user_id: 'mock',
+    created_at: '2026-12-22T08:45:00Z',
+  },
+  {
+    id: '5',
+    title: 'Audit color contrast for badges',
+    description: 'Check WCAG AA on priority and due-date badges.',
+    status: 'in_review',
+    priority: 'normal',
+    due_date: '2026-12-26',
+    user_id: 'mock',
+    created_at: '2026-12-18T16:20:00Z',
+  },
+  {
+    id: '6',
+    title: 'Set up the Supabase project',
+    description: 'Tables, RLS policies, anonymous auth.',
+    status: 'done',
+    priority: 'high',
+    due_date: '2026-12-22',
+    user_id: 'mock',
+    created_at: '2026-12-17T11:00:00Z',
+  },
+  {
+    id: '7',
+    title: 'Pick a typography scale',
+    description: null,
+    status: 'done',
+    priority: 'low',
+    due_date: null,
+    user_id: 'mock',
+    created_at: '2026-12-16T13:05:00Z',
+  },
+]
