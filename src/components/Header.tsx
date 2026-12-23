@@ -1,9 +1,10 @@
 interface HeaderProps {
   totalTasks: number
   doneTasks: number
+  onNewTask?: () => void
 }
 
-export function Header({ totalTasks, doneTasks }: HeaderProps) {
+export function Header({ totalTasks, doneTasks, onNewTask }: HeaderProps) {
   return (
     <header className="flex items-center gap-3 border-b border-edge bg-canvas px-5 py-3">
       <div className="flex size-7 items-center justify-center rounded-lg bg-brand-600">
@@ -21,7 +22,9 @@ export function Header({ totalTasks, doneTasks }: HeaderProps) {
       </div>
       <button
         type="button"
-        className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-700"
+        onClick={onNewTask}
+        disabled={!onNewTask}
+        className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:opacity-50"
       >
         <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.75">
           <path d="M8 3.5v9M3.5 8h9" strokeLinecap="round" />
