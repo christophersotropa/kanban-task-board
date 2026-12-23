@@ -1,0 +1,64 @@
+import type { Label } from '../lib/types'
+
+interface LabelChipProps {
+  label: Label
+  size?: 'sm' | 'md'
+  selected?: boolean
+  onClick?: () => void
+  onRemove?: () => void
+}
+
+/** Colored label pill; tinted from the label's hex color via color-mix. */
+export function LabelChip({ label, size = 'sm', selected, onClick, onRemove }: LabelChipProps) {
+  const style = {
+    '--label': label.color,
+    backgroundColor: selected
+      ? 'color-mix(in srgb, var(--label) 18%, white)'
+      : 'color-mix(in srgb, var(--label) 10%, white)',
+    color: 'color-mix(in srgb, var(--label) 75%, black)',
+    boxShadow: selected
+      ? 'inset 0 0 0 1.5px color-mix(in srgb, var(--label) 70%, white)'
+      : 'inset 0 0 0 1px color-mix(in srgb, var(--label) 30%, white)',
+  } as React.CSSProperties
+
+  const padding = size === 'sm' ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-1 text-xs'
+  const Tag = onClick ? 'button' : 'span'
+
+  return (
+    <Tag
+      type={onClick ? 'button' : undefined}
+      onClick={onClick}
+      aria-pressed={onClick ? selected : undefined}
+      style={style}
+      className={`inline-flex max-w-full items-center gap-1 rounded-md font-medium transition-[background-color,box-shadow] ${padding} ${
+        onClick ? 'cursor-pointer hover:brightness-95' : ''
+      }`}
+    >
+      <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: label.color }} />
+      <span className="truncate">{label.name}</span>
+      {onRemove && (
+        <span
+          role="button"
+          tabIndex={0}
+          aria-label={`Delete label ${label.name}`}
+          onClick={(e) => {
+            e.stopPropagation()
+            onRemove()
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              e.stopPropagation()
+              onRemove()
+            }
+          }}
+          className="-mr-0.5 rounded-sm opacity-50 hover:opacity-100"
+        >
+          <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.75">
+            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" strokeLinecap="round" />
+          </svg>
+        </span>
+      )}
+    </Tag>
+  )
+}

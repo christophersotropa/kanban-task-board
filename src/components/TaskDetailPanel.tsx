@@ -1,15 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { TaskPatch } from '../hooks/useTasks'
-import { COLUMNS, type Task, type TaskPriority, type TaskStatus } from '../lib/types'
+import { COLUMNS, type Label, type Task, type TaskPriority, type TaskStatus } from '../lib/types'
 import { PRIORITIES, fieldClass, labelClass } from './fields'
+import { LabelPicker } from './LabelPicker'
 import { Spinner } from './NewTaskDialog'
 
 interface TaskDetailPanelProps {
   /** Render with `key={task.id}` so the draft resets when another task opens. */
   task: Task
+  allLabels: Label[]
   onClose: () => void
   onSave: (taskId: string, patch: TaskPatch) => Promise<{ error: string | null }>
   onDelete: (taskId: string) => Promise<{ error: string | null }>
+  /** Label changes save immediately (not part of the Save button). */
+  onSetLabels: (taskId: string, labels: Label[]) => Promise<{ error: string | null }>
+  onCreateLabel: (name: string, color: string) => Promise<{ data: Label | null; error: string | null }>
+  onDeleteLabel: (label: Label) => void
 }
 
 interface Draft {
@@ -44,7 +50,16 @@ function diff(task: Task, draft: Draft): TaskPatch {
 }
 
 /** Slide-over panel for viewing, editing and deleting a single task. */
-export function TaskDetailPanel({ task, onClose, onSave, onDelete }: TaskDetailPanelProps) {
+export function TaskDetailPanel({
+  task,
+  allLabels,
+  onClose,
+  onSave,
+  onDelete,
+  onSetLabels,
+  onCreateLabel,
+  onDeleteLabel,
+}: TaskDetailPanelProps) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(task))
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -93,6 +108,13 @@ export function TaskDetailPanel({ task, onClose, onSave, onDelete }: TaskDetailP
       return
     }
     onClose()
+  }
+
+  async function toggleLabel(label: Label) {
+    const has = task.labels.some((l) => l.id === label.id)
+    const next = has ? task.labels.filter((l) => l.id !== label.id) : [...task.labels, label]
+    const result = await onSetLabels(task.id, next)
+    if (result.error) setError(result.error)
   }
 
   const created = new Date(task.created_at).toLocaleString(undefined, {
@@ -159,6 +181,17 @@ export function TaskDetailPanel({ task, onClose, onSave, onDelete }: TaskDetailP
                 rows={5}
                 placeholder="Add context, links, or acceptance criteria…"
                 className={`${fieldClass} resize-none`}
+              />
+            </div>
+
+            <div>
+              <span className={labelClass}>Labels</span>
+              <LabelPicker
+                allLabels={allLabels}
+                selected={task.labels}
+                onToggle={toggleLabel}
+                onCreate={onCreateLabel}
+                onDelete={onDeleteLabel}
               />
             </div>
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import type { Task, TaskPriority, TaskStatus } from '../lib/types'
+import type { Label, Task, TaskPriority, TaskStatus } from '../lib/types'
 
 export interface NewTaskInput {
   title: string
@@ -14,13 +14,16 @@ export type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'priority' 
 
 type Result = { error: string | null }
 
+/** Tasks are always loaded with their labels through the task_labels join. */
+const TASK_SELECT = '*, labels(id, name, color)'
+
 export function useTasks(userId: string | null) {
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const fetchTasks = useCallback(
-    () => supabase.from('tasks').select('*').order('created_at', { ascending: false }),
+    () => supabase.from('tasks').select(TASK_SELECT).order('created_at', { ascending: false }),
     [],
   )
 
@@ -65,7 +68,7 @@ export function useTasks(userId: string | null) {
           status: input.status,
           user_id: userId,
         })
-        .select()
+        .select(TASK_SELECT)
         .single()
       if (error) return { error: error.message }
       setTasks((prev) => [data as Task, ...prev])
@@ -100,6 +103,47 @@ export function useTasks(userId: string | null) {
     [updateTask],
   )
 
+  /** Replaces a task's label set. Optimistic, with rollback on failure. */
+  const setTaskLabels = useCallback(
+    async (taskId: string, labels: Label[]): Promise<Result> => {
+      if (!userId) return { error: 'No session yet.' }
+      let previous: Label[] = []
+      setTasks((prev) =>
+        prev.map((t) => {
+          if (t.id !== taskId) return t
+          previous = t.labels
+          return { ...t, labels }
+        }),
+      )
+      const { error: deleteError } = await supabase.from('task_labels').delete().eq('task_id', taskId)
+      const { error: insertError } = deleteError
+        ? { error: deleteError }
+        : labels.length === 0
+          ? { error: null }
+          : await supabase
+              .from('task_labels')
+              .insert(labels.map((l) => ({ task_id: taskId, label_id: l.id, user_id: userId })))
+      const failure = deleteError ?? insertError
+      if (failure) {
+        setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, labels: previous } : t)))
+        return { error: failure.message }
+      }
+      return { error: null }
+    },
+    [userId],
+  )
+
+  /** Local-only: drop a deleted label from every task (the DB cascades). */
+  const stripLabel = useCallback((labelId: string) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.labels.some((l) => l.id === labelId)
+          ? { ...t, labels: t.labels.filter((l) => l.id !== labelId) }
+          : t,
+      ),
+    )
+  }, [])
+
   /** Removes the task optimistically; re-inserts it if the delete fails. */
   const deleteTask = useCallback(async (taskId: string): Promise<Result> => {
     let removed: Task | undefined
@@ -122,5 +166,16 @@ export function useTasks(userId: string | null) {
     return { error: null }
   }, [])
 
-  return { tasks, loading, error, reload: load, createTask, updateTask, moveTask, deleteTask }
+  return {
+    tasks,
+    loading,
+    error,
+    reload: load,
+    createTask,
+    updateTask,
+    moveTask,
+    setTaskLabels,
+    stripLabel,
+    deleteTask,
+  }
 }

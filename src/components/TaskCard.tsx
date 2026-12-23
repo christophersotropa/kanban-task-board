@@ -2,6 +2,7 @@ import { useDraggable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import type { Task, TaskPriority } from '../lib/types'
 import { dueUrgency, formatDueDate } from '../lib/format'
+import { LabelChip } from './LabelChip'
 
 const PRIORITY_STYLES: Record<TaskPriority, { label: string; className: string }> = {
   high: { label: 'High', className: 'bg-rose-50 text-rose-700 ring-rose-200' },
@@ -48,6 +49,13 @@ export function TaskCard({ task, overlay = false }: TaskCardProps) {
           : 'cursor-grab border-edge shadow-card hover:shadow-card-hover'
       }`}
     >
+      {task.labels.length > 0 && (
+        <div className="mb-1.5 flex flex-wrap gap-1">
+          {task.labels.map((label) => (
+            <LabelChip key={label.id} label={label} />
+          ))}
+        </div>
+      )}
       <h3 className="text-[13px] leading-snug font-medium text-ink-900">{task.title}</h3>
       {task.description && (
         <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-500">{task.description}</p>
